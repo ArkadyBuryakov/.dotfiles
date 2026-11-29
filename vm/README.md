@@ -296,7 +296,9 @@ SSH. If you expose something else in the guest, add it there.
 ## The console in a browser window
 
 `vm console` opens the noVNC console as a chromeless app window using
-`chromium --app=`. To use something else:
+`chromium --app=`, on a profile of its own with extensions disabled
+(`~/.local/share/vm/console-browser`), so extensions such as Vimium in your
+main profile can't take the keys meant for the guest. To use something else:
 
 ```bash
 VM_CONSOLE_CMD="zen-browser --kiosk" vm console arch

@@ -580,12 +580,17 @@ cmd_console() {
 
   # A dedicated app window beats a browser tab for something you treat as a
   # machine. Chromium's --app does that; override with VM_CONSOLE_CMD.
+  # It runs on a profile of its own without extensions: in the main profile,
+  # ones like Vimium take the keys meant for the guest.
+  local profile=${XDG_DATA_HOME:-$HOME/.local/share}/vm/console-browser
+  local flags=(--user-data-dir="$profile" --disable-extensions --no-first-run
+    --no-default-browser-check --app="$url")
   if [[ -n ${VM_CONSOLE_CMD:-} ]]; then
     ${VM_CONSOLE_CMD} "$url" &
   elif has chromium; then
-    chromium --app="$url" >/dev/null 2>&1 &
+    chromium "${flags[@]}" >/dev/null 2>&1 &
   elif has google-chrome-stable; then
-    google-chrome-stable --app="$url" >/dev/null 2>&1 &
+    google-chrome-stable "${flags[@]}" >/dev/null 2>&1 &
   else
     xdg-open "$url" >/dev/null 2>&1 &
   fi
