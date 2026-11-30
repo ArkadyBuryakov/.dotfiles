@@ -56,6 +56,10 @@ hl.window_rule({ match = { class = "(yaak-app)" }, fullscreen_state = "0 0" })
 
 -- Game rules
 hl.window_rule({ match = { class = "(steam_app_.*)" }, fullscreen_state = "2 2" })
+-- Battle.net runs under the same umu class as its games: keep the launcher a
+-- normal window, and fullscreen D2R (its borderless window maps as a tile)
+hl.window_rule({ match = { class = "(steam_app_.*)", title = "(Battle.net)" }, fullscreen_state = "0 0" })
+hl.window_rule({ match = { title = "(Diablo II: Resurrected)" }, fullscreen = true })
 
 -- Enforce fake fullscreen for some applications
 hl.window_rule({ match = { class = "(org.gnome.Loupe)" }, fullscreen_state = "0 2" })
