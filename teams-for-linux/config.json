@@ -1,3 +1,5 @@
 {
-  "closeAppOnCross": true
+  "window": {
+    "closeOnCross": true
+  }
 }
