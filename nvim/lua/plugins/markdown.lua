@@ -1,19 +1,16 @@
+-- Markdown/PlantUML preview (local module, see lua/mdpreview): one window per nvim session,
+-- a tab per previewed file, live updates while the buffer is open, file watching after.
 return {
-  -- Markdown Preview
   {
-    "iamcco/markdown-preview.nvim",
-    cmd = { "MarkdownPreviewToggle", "MarkdownPreview", "MarkdownPreviewStop" },
-    build = "cd app && npm install",
-    init = function()
-      vim.g.mkdp_filetypes = { "markdown" }
-      vim.g.mkdp_preview_options = {
-        disable_filename = 1,
-        content_editable = false,
-      }
-      vim.g.mkdp_highlight_css = vim.fn.expand("~/.config/nvim/lua/plugins/markdown.css")
-      vim.g.mkdp_page_title = "${name}"
-      vim.g.mkdp_theme = "light"
+    dir = vim.fn.stdpath("config") .. "/lua/mdpreview",
+    name = "mdpreview",
+    cmd = { "MdPreview", "MdPreviewClose" },
+    keys = {
+      { "<leader>cp", "<cmd>MdPreview<cr>", ft = { "markdown", "plantuml" }, desc = "Preview in window" },
+      { "<leader>cP", "<cmd>MdPreviewClose<cr>", ft = { "markdown", "plantuml" }, desc = "Close preview window" },
+    },
+    config = function()
+      require("mdpreview").setup()
     end,
-    ft = { "markdown" },
   },
 }

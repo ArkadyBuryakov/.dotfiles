@@ -133,3 +133,4 @@ qbittorrent
 duckdb
 anki
 supabase_bin
+plantuml

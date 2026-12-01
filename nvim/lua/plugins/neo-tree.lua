@@ -47,8 +47,13 @@ return {
           system_open = function(state)
             local node = state.tree:get_node()
             local path = node:get_id()
+            local ext = path:match("%.([^./]+)$")
+            ext = ext and ext:lower()
+            -- Markdown/PlantUML go to this session's preview window (lua/mdpreview)
+            if node.type == "file" and vim.tbl_contains({ "md", "markdown", "puml", "plantuml", "pu", "iuml", "wsd" }, ext) then
+              require("mdpreview").open_path(path)
             -- If the file has an *drawio extension, open the file in the drawio desktop app
-            if path:match("%.drawio$") then
+            elseif ext == "drawio" then
               vim.fn.jobstart({ "drawio", path }, { detach = true })
             else
               vim.fn.jobstart({ "xdg-open", path }, { detach = true })

@@ -1,0 +1,379 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>preview</title>
+<link rel="stylesheet" href="/vendor/github-markdown-light.css">
+<link rel="stylesheet" href="/vendor/highlight-github.min.css">
+<script src="/vendor/markdown-it.min.js"></script>
+<script src="/vendor/highlight.min.js"></script>
+<script src="/vendor/mermaid.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; }
+  body { display: flex; flex-direction: column; font: 13px system-ui, sans-serif; }
+  #tabs { display: flex; gap: 2px; padding: 4px 4px 0; background: #eaeef2; border-bottom: 1px solid #d0d7de; overflow-x: auto; flex: none; }
+  #tabs:empty::after { content: "No files. Preview one from nvim."; padding: 6px; color: #57606a; }
+  .tab { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 10px; border: 1px solid transparent; border-bottom: 0;
+         border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; color: #57606a; user-select: none; }
+  .tab:hover { background: #f6f8fa; }
+  .tab.active { background: #fff; border-color: #d0d7de; color: #1f2328; margin-bottom: -1px; }
+  .tab.detached .name { font-style: italic; }
+  .tab .x { border-radius: 4px; padding: 0 4px; line-height: 16px; }
+  .tab .x:hover { background: #d0d7de; }
+  #docs { flex: 1; position: relative; }
+  .doc { position: absolute; inset: 0; overflow-y: auto; display: none; }
+  .doc.active { display: block; }
+  .markdown-body { max-width: 980px; margin: 0 auto; padding: 32px 45px 64px; box-sizing: border-box; }
+  .diagram { position: relative; text-align: center; margin: 0 0 16px; }
+  .diagram.stale .dg-view { opacity: .5; }
+  .dg-view { overflow: auto; max-height: 85vh; }
+  .dg-view svg { display: block; margin: 0 auto; max-width: none !important; }
+  .dg-view.pannable { cursor: grab; }
+  .dg-view.dragging { cursor: grabbing; user-select: none; }
+  .dg-tools { position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 2px;
+              background: rgba(255,255,255,.92); border: 1px solid #d0d7de; border-radius: 6px; opacity: 0; transition: opacity .15s; }
+  .diagram:hover .dg-tools, .dg-tools:focus-within, #modal .dg-tools { opacity: 1; }
+  .dg-tools button { all: unset; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 4px; cursor: pointer; color: #57606a; }
+  .dg-tools button:hover { background: #eaeef2; color: #1f2328; }
+  .dg-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .dg-tools .lvl { min-width: 40px; font: 11px ui-monospace, monospace; color: #57606a; text-align: center; cursor: pointer; }
+  #modal { position: fixed; inset: 0; z-index: 10; background: #fff; display: none; }
+  #modal.open { display: block; }
+  #modal .dg-tools { top: 10px; right: 14px; }
+  #modal .dg-view { position: absolute; inset: 0; max-height: none; }
+  .diagram.error pre { text-align: left; color: #cf222e; background: #ffebe9; }
+  .puml-file { padding: 24px; text-align: center; }
+  .task-list-item { list-style: none; }
+  .task-list-item input { margin: 0 .3em .25em -1.4em; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="tabs"></div>
+<div id="docs"></div>
+<div id="modal"><div class="dg-tools"></div><div class="dg-view"></div></div>
+<script>
+"use strict";
+const md = window.markdownit({
+  html: true, linkify: true, typographer: false,
+  highlight(code, lang) {
+    if (lang && hljs.getLanguage(lang)) {
+      try { return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value; } catch (_) {}
+    }
+    return "";
+  },
+});
+mermaid.initialize({ startOnLoad: false, theme: "default", securityLevel: "strict" });
+
+const DIAGRAMS = { mermaid: "mermaid", plantuml: "plantuml", puml: "plantuml", uml: "plantuml" };
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+// Diagram fences become placeholders; the source travels in a data attribute.
+const defaultFence = md.renderer.rules.fence;
+md.renderer.rules.fence = (tokens, idx, opts, env, self) => {
+  const tok = tokens[idx];
+  const kind = DIAGRAMS[tok.info.trim().split(/\s+/)[0].toLowerCase()];
+  if (kind) return `<div class="diagram" data-kind="${kind}" data-src="${esc(tok.content)}"></div>`;
+  return defaultFence(tokens, idx, opts, env, self);
+};
+
+// Relative links and images resolve against the file's directory.
+const isRelative = (u) => u && !/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(u);
+const resolve = (u, dir) => {
+  if (!isRelative(u)) return u;
+  const [path, frag] = u.split("#");
+  const abs = new URL(path, "file://" + dir + "/").pathname;
+  return decodeURIComponent(abs) + (frag ? "#" + frag : "");
+};
+const defaultImage = md.renderer.rules.image;
+md.renderer.rules.image = (tokens, idx, opts, env, self) => {
+  const tok = tokens[idx];
+  const src = tok.attrGet("src");
+  if (isRelative(src)) tok.attrSet("src", "/fs" + encodeURI(resolve(src, env.dir)));
+  return defaultImage(tokens, idx, opts, env, self);
+};
+
+// GitHub-style task lists.
+const taskify = (html) => html.replace(/<li>(\s*<p>)?\[([ xX])\]\s/g, (_, p, c) =>
+  `<li class="task-list-item">${p || ""}<input type="checkbox" disabled${c === " " ? "" : " checked"}> `);
+
+const tabs = new Map(); // path -> {data, tabEl, docEl, bodyEl}
+let order = [], active = null;
+const tabsEl = document.getElementById("tabs");
+const docsEl = document.getElementById("docs");
+const svgCache = new Map(); // kind + source -> {svg, ok}
+
+async function renderDiagram(kind, src) {
+  const key = kind + "\0" + src;
+  if (svgCache.has(key)) return svgCache.get(key);
+  let res;
+  try {
+    if (kind === "mermaid") {
+      const { svg } = await mermaid.render("m" + Math.random().toString(36).slice(2), src);
+      res = { svg, ok: true };
+    } else {
+      const r = await fetch("/api/plantuml", { method: "POST", body: src });
+      const text = await r.text();
+      res = r.headers.get("Content-Type").startsWith("image/svg")
+        ? { svg: text, ok: r.headers.get("X-Puml-Ok") === "1" }
+        : { svg: `<pre>${esc(text)}</pre>`, ok: false };
+    }
+  } catch (e) {
+    res = { svg: `<pre>${esc(String(e.message || e))}</pre>`, ok: false };
+    document.querySelectorAll("body > [id^='dm']").forEach((n) => n.remove()); // mermaid error leftovers
+  }
+  if (res.ok) svgCache.set(key, res);
+  return res;
+}
+
+// ---- Diagram viewer: zoom, fit, pan, fullscreen modal ----
+const ICON = {
+  out: "M3 8h10", in: "M8 3v10M3 8h10", fit: "M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4",
+  max: "M9 2h5v5M7 14H2V9M14 2 9 7M2 14l5-5", min: "M14 7H9V2M2 9h5v5M9 7l5-5M7 9l-5 5",
+};
+const btn = (act, title) => `<button data-act="${act}" title="${title}"><svg viewBox="0 0 16 16"><path d="${ICON[act]}"/></svg></button>`;
+const toolsHtml = (modal) => btn("out", "Zoom out (-)") + `<span class="lvl" data-act="fit" title="Fit (0)"></span>` +
+  btn("in", "Zoom in (+)") + btn("fit", "Fit to viewer (0)") + (modal ? btn("min", "Close (Esc)") : btn("max", "Maximize"));
+
+function naturalSize(svg) {
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  if (vb && vb.width) return { w: vb.width, h: vb.height };
+  const r = svg.getBBox();
+  return { w: r.width || 300, h: r.height || 150 };
+}
+
+// Mermaid/PlantUML reuse ids like "arrowhead" in every diagram, and url(#id) resolves to the first
+// match in the document. If that one sits in a hidden tab, markers vanish. Prefix ids per mounted svg.
+let uid = 0;
+function uniquifyIds(svg) {
+  const pre = "u" + ++uid + "-", map = new Map();
+  svg.querySelectorAll("[id]").forEach((el) => { map.set(el.id, pre + el.id); el.id = pre + el.id; });
+  if (!map.size) return;
+  const fixUrls = (v) => v.replace(/url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/g, (m, id) => (map.has(id) ? `url(#${map.get(id)})` : m));
+  for (const el of svg.querySelectorAll("*")) {
+    for (const a of [...el.attributes]) {
+      if (a.value.includes("url(")) a.value = fixUrls(a.value);
+      else if ((a.name === "href" || a.name === "xlink:href") && map.has(a.value.slice(1))) a.value = "#" + map.get(a.value.slice(1));
+    }
+  }
+  svg.querySelectorAll("style").forEach((st) => {
+    st.textContent = fixUrls(st.textContent).replace(/#([A-Za-z_][\w-]*)/g, (m, id) => (map.has(id) ? "#" + map.get(id) : m));
+  });
+}
+
+// Makes the svg inside `view` zoomable. zoom === null means "fit": inline that is natural size
+// shrunk to the page width, in the modal it fills the window.
+function makeViewer(view, tools, modal) {
+  const svg = view.querySelector("svg");
+  if (!svg) return null;
+  uniquifyIds(svg);
+  const nat = naturalSize(svg);
+  svg.removeAttribute("width"); svg.removeAttribute("height");
+  const label = tools.querySelector(".lvl");
+  let zoom = null;
+  const fitScale = () => modal
+    ? Math.min(view.clientWidth / nat.w, view.clientHeight / nat.h) * 0.96
+    : Math.min(1, view.clientWidth / nat.w);
+  function apply(anchor) {
+    const s = zoom ?? fitScale();
+    const ax = anchor ? anchor.x : view.clientWidth / 2, ay = anchor ? anchor.y : view.clientHeight / 2;
+    const fx = (view.scrollLeft + ax) / view.scrollWidth, fy = (view.scrollTop + ay) / view.scrollHeight;
+    svg.style.width = nat.w * s + "px";
+    svg.style.height = nat.h * s + "px";
+    if (modal) svg.style.marginTop = Math.max(0, (view.clientHeight - nat.h * s) / 2) + "px";
+    view.scrollLeft = fx * view.scrollWidth - ax;
+    view.scrollTop = fy * view.scrollHeight - ay;
+    label.textContent = Math.round(s * 100) + "%";
+    view.classList.toggle("pannable", view.scrollWidth > view.clientWidth + 1 || view.scrollHeight > view.clientHeight + 1);
+  }
+  const api = {
+    onZoom: null,
+    get zoom() { return zoom; },
+    set(z, anchor) { zoom = z == null ? null : Math.min(20, Math.max(0.05, z)); apply(anchor); api.onZoom && api.onZoom(zoom); },
+    by(f, anchor) { api.set((zoom ?? fitScale()) * f, anchor); },
+    refit() { if (zoom == null) apply(); },
+  };
+  tools.onclick = (e) => {
+    const act = e.target.closest("[data-act]")?.dataset.act;
+    if (act === "in") api.by(1.25);
+    else if (act === "out") api.by(1 / 1.25);
+    else if (act === "fit") api.set(null);
+  };
+  // Wheel zooms around the pointer: always in the modal, with Ctrl inline (plain wheel scrolls the page).
+  view.onwheel = (e) => {
+    if (!modal && !e.ctrlKey) return;
+    e.preventDefault();
+    const r = view.getBoundingClientRect();
+    api.by(Math.exp(-e.deltaY * 0.0015), { x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  view.onpointerdown = (e) => {
+    if (e.button !== 0 || !view.classList.contains("pannable")) return;
+    const x0 = e.clientX, y0 = e.clientY, l0 = view.scrollLeft, t0 = view.scrollTop;
+    view.setPointerCapture(e.pointerId);
+    view.classList.add("dragging");
+    view.onpointermove = (m) => { view.scrollLeft = l0 - (m.clientX - x0); view.scrollTop = t0 - (m.clientY - y0); };
+    view.onpointerup = view.onpointercancel = () => { view.onpointermove = null; view.classList.remove("dragging"); };
+  };
+  new ResizeObserver(() => api.refit()).observe(view);
+  apply();
+  return api;
+}
+
+const modalEl = document.getElementById("modal");
+const modalView = modalEl.querySelector(".dg-view");
+const modalTools = modalEl.querySelector(".dg-tools");
+let modal = null; // {t, i, html, viewer}
+
+function showModal(t, i, html, keepZoom) {
+  const zoom = keepZoom && modal ? modal.viewer.zoom : null;
+  modalTools.innerHTML = toolsHtml(true);
+  modalView.innerHTML = html;
+  modalEl.classList.add("open");
+  modal = { t, i, html, viewer: makeViewer(modalView, modalTools, true) };
+  modal.viewer.set(zoom);
+  modalTools.querySelector('[data-act="min"]').onclick = closeModal;
+}
+function closeModal() {
+  modalEl.classList.remove("open");
+  modalView.innerHTML = "";
+  modal = null;
+}
+
+// Puts a rendered diagram (svg markup) into its placeholder, with toolbar; keeps zoom across re-renders.
+function mountDiagram(el, html, t, i) {
+  if (!html.includes("<svg")) { el.innerHTML = html; return; }
+  el.innerHTML = `<div class="dg-tools">${toolsHtml(false)}</div><div class="dg-view">${html}</div>`;
+  const viewer = makeViewer(el.querySelector(".dg-view"), el.querySelector(".dg-tools"), false);
+  if (!viewer) return;
+  t.zooms = t.zooms || [];
+  viewer.set(t.zooms[i] ?? null);
+  viewer.onZoom = (z) => { t.zooms[i] = z; };
+  el.querySelector('[data-act="max"]').onclick = () => showModal(t, i, html, false);
+  // Live-update an open modal showing this diagram.
+  if (modal && modal.t === t && modal.i === i && modal.html !== html && !el.classList.contains("stale")) showModal(t, i, html, true);
+}
+
+function render(t) {
+  const { data, bodyEl } = t;
+  const dir = data.path.replace(/\/[^/]*$/, "");
+  // Keep the old diagrams on screen (dimmed) while new ones render, so typing doesn't make the page jump.
+  const old = [...bodyEl.querySelectorAll(".diagram")].map((d) => (d.querySelector(".dg-view") || d).innerHTML);
+  const version = data.version;
+  if (data.kind === "plantuml") {
+    bodyEl.innerHTML = `<div class="diagram puml-file" data-kind="plantuml" data-src="${esc(data.content)}"></div>`;
+  } else {
+    bodyEl.innerHTML = taskify(md.render(data.content, { dir }));
+  }
+  bodyEl.querySelectorAll(".diagram").forEach(async (el, i) => {
+    const kind = el.dataset.kind, src = el.dataset.src;
+    const cached = svgCache.get(kind + "\0" + src);
+    if (cached) { mountDiagram(el, cached.svg, t, i); return; }
+    if (old[i]) { el.classList.add("stale"); mountDiagram(el, old[i], t, i); }
+    const res = await renderDiagram(kind, src);
+    if (t.data.version !== version) return;
+    el.classList.remove("stale");
+    el.classList.toggle("error", !res.ok && res.svg.startsWith("<pre"));
+    mountDiagram(el, res.svg, t, i);
+  });
+  bodyEl.querySelectorAll("a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (href.startsWith("#")) return;
+    a.dataset.target = resolve(href, dir);
+  });
+}
+
+function upsertTab(data) {
+  let t = tabs.get(data.path);
+  if (!t) {
+    const tabEl = document.createElement("div");
+    tabEl.className = "tab";
+    tabEl.title = data.path;
+    tabEl.innerHTML = `<span class="name"></span><span class="x" title="Close">×</span>`;
+    tabEl.querySelector(".name").textContent = data.path.split("/").pop();
+    tabEl.addEventListener("click", (e) => (e.target.classList.contains("x") ? closeTab(data.path) : activate(data.path)));
+    tabEl.addEventListener("auxclick", (e) => e.button === 1 && closeTab(data.path));
+    const docEl = document.createElement("div");
+    docEl.className = "doc";
+    const bodyEl = document.createElement("article");
+    bodyEl.className = "markdown-body";
+    docEl.appendChild(bodyEl);
+    docsEl.appendChild(docEl);
+    t = { tabEl, docEl, bodyEl };
+    tabs.set(data.path, t);
+  }
+  t.data = data;
+  t.tabEl.classList.toggle("detached", !data.attached);
+  t.tabEl.title = data.path + (data.attached ? "" : " (following file on disk)");
+  render(t);
+}
+
+function applyState(s) {
+  for (const [path, t] of tabs) {
+    if (!s.order.includes(path)) {
+      t.tabEl.remove(); t.docEl.remove(); tabs.delete(path);
+      if (modal && modal.t === t) closeModal();
+    }
+  }
+  order = s.order; active = s.active;
+  for (const p of order) {
+    const t = tabs.get(p);
+    if (!t) continue;
+    tabsEl.appendChild(t.tabEl);
+    t.tabEl.classList.toggle("active", p === active);
+    t.docEl.classList.toggle("active", p === active);
+  }
+  const name = active ? active.split("/").pop() + " — " : "";
+  document.title = name + s.title;
+  const at = tabs.get(active);
+  if (at) at.tabEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+const post = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body) });
+const activate = (path) => post("/api/activate", { path });
+const closeTab = (path) => post("/api/close", { path });
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-target]");
+  if (!a) return;
+  e.preventDefault();
+  // URLs go to the system handler; local paths open as a tab (markdown/plantuml) or via xdg-open.
+  const t = a.dataset.target;
+  post("/api/open", { target: /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : t.split("#")[0] });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (modal) {
+    const v = modal.viewer, view = modalView;
+    if (e.key === "Escape" || e.key === "q") closeModal();
+    else if (e.key === "+" || e.key === "=") v.by(1.25);
+    else if (e.key === "-") v.by(1 / 1.25);
+    else if (e.key === "0") v.set(null);
+    else if (e.key === "h") view.scrollBy(-60, 0);
+    else if (e.key === "l") view.scrollBy(60, 0);
+    else if (e.key === "j") view.scrollBy(0, 60);
+    else if (e.key === "k") view.scrollBy(0, -60);
+    return;
+  }
+  const i = order.indexOf(active);
+  const doc = tabs.get(active)?.docEl;
+  if (e.key === "H" && i > 0) activate(order[i - 1]);
+  else if (e.key === "L" && i < order.length - 1) activate(order[i + 1]);
+  else if (e.key === "x" && active) closeTab(active);
+  else if (e.key === "j" && doc) doc.scrollBy(0, 60);
+  else if (e.key === "k" && doc) doc.scrollBy(0, -60);
+  else if (e.key === "d" && doc) doc.scrollBy(0, doc.clientHeight / 2);
+  else if (e.key === "u" && doc) doc.scrollBy(0, -doc.clientHeight / 2);
+  else if (e.key === "g" && doc) doc.scrollTo(0, 0);
+  else if (e.key === "G" && doc) doc.scrollTo(0, doc.scrollHeight);
+});
+
+const es = new EventSource("/events");
+es.onmessage = (ev) => {
+  const msg = JSON.parse(ev.data);
+  if (msg.type === "tab") upsertTab(msg.tab);
+  else if (msg.type === "state") applyState(msg);
+  else if (msg.type === "quit") { es.close(); window.close(); }
+};
+</script>
+</body>
+</html>
