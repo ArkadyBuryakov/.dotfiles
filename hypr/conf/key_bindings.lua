@@ -35,6 +35,8 @@ bindp(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd("zen-browser --private-window")
 bindp(mainMod .. " + ALT + B", hl.dsp.exec_cmd("chromium"))
 bindp(mainMod .. " + escape", hl.dsp.exec_cmd("loginctl lock-session"))
 bindp(mainMod .. " + SHIFT + escape", hl.dsp.exec_cmd("pkill wlogout || wlogout"))
+-- No idle lock / screen off / suspend, lid close ignored (quickshell/KeepAwake.qml)
+bindp(mainMod .. " + ALT + escape", hl.dsp.exec_cmd("qs ipc call keepawake toggle"))
 bindp(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 bindp(mainMod .. " + SHIFT + V", unless_docked(hl.dsp.window.pin()))
 -- Open / close the sidebar; put the focused window into it / take it out

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.SystemTray
+import Quickshell.Wayland
 
 // System menu: tray apps (StatusNotifierItems such as MEGAsync, Telegram) on
 // top, session actions below. Tray row: click activates the app, right click
@@ -36,7 +37,14 @@ Module {
     }
 
     name: "power"
-    text: "\u{F0906}"
+    // Coffee cup while "Keep awake" is on, so it is not left on unnoticed
+    text: KeepAwake.enabled ? "\u{F0176}" : "\u{F0906}"
+
+    // One per bar, so the inhibition holds while any monitor is connected
+    IdleInhibitor {
+        enabled: KeepAwake.enabled
+        window: root.QsWindow.window
+    }
 
     menu: ColumnLayout {
         spacing: 2
@@ -123,6 +131,42 @@ Module {
                 width: parent.width + 2 * Theme.popupPadding
                 height: parent.height
                 color: Theme.accent
+            }
+        }
+
+        // The whole row flips the switch; the menu stays open
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 180
+            implicitHeight: Theme.rowHeight
+            color: keepAwakeMouse.containsMouse ? Theme.accent : "transparent"
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.padding
+                anchors.rightMargin: Theme.padding
+                spacing: Theme.padding
+
+                Label {
+                    Layout.preferredWidth: 18
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "\u{F0176}"
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Keep awake"
+                }
+                Toggle {
+                    checked: KeepAwake.enabled
+                }
+            }
+
+            // Above the switch, so its own click handler never sees the click
+            MouseArea {
+                id: keepAwakeMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: KeepAwake.enabled = !KeepAwake.enabled
             }
         }
 
