@@ -13,8 +13,15 @@
 # To keep an entry from starting, override it in ~/.config/autostart with the
 # same file name and Hidden=true.
 
-# ExecCondition compares OnlyShowIn/NotShowIn against the systemd environment
-systemctl --user import-environment XDG_CURRENT_DESKTOP WAYLAND_DISPLAY
+# The units run with the systemd user environment, not Hyprland's: import the
+# variables they need. XDG_CURRENT_DESKTOP is also what ExecCondition compares
+# OnlyShowIn/NotShowIn against. The hl.env() variables (hypr/conf/visuals.lua)
+# are passed on to everything these apps launch; without QT_QPA_PLATFORM, a
+# Qt5 app opened from them (e.g. VLC from MEGAsync's file manager) falls back
+# to XWayland.
+systemctl --user import-environment XDG_CURRENT_DESKTOP WAYLAND_DISPLAY \
+  QT_QPA_PLATFORM QT_QPA_PLATFORMTHEME QT_WAYLAND_DISABLE_WINDOWDECORATION \
+  HYPRCURSOR_THEME HYPRCURSOR_SIZE XCURSOR_THEME XCURSOR_SIZE
 
 # Regenerate units, so entries added since boot are picked up
 systemctl --user daemon-reload
