@@ -34,6 +34,16 @@
       "external_links": true,
       "capture": []
     },
+    "passbolt": {
+      "name": "Passbolt",
+      "comment": "Symbiose Management password manager",
+      "categories": "Network;Security;",
+      "icon": "org.arkady.passbolt",
+      "url": "https://passbolt.symbiosemanagement.com/",
+      "hosts": ["passbolt.symbiosemanagement.com"],
+      "external_links": true,
+      "capture": ["^https://passbolt\\.symbiosemanagement\\.com/"]
+    },
     "teams": {
       "name": "Teams (Web)",
       "comment": "Microsoft Teams for work",
