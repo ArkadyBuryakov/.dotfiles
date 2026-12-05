@@ -189,6 +189,9 @@ ASYNCAPI_AC_ZSH_SETUP_PATH=$HOME/.cache/@asyncapi/cli/autocomplete/zsh_setup && 
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
 
+# Dotfiles scripts
+export PATH="$PATH:$HOME/Documents/.dotfiles/bin"
+
 # Workforest setup
 eval "$(workforest shell-init)"
 alias wfc="workforest create"
