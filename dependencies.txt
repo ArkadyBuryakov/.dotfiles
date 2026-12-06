@@ -20,6 +20,7 @@ chromium
 clamav
 claude-code
 compsize
+decibels
 devtools
 docker
 docker-buildx
@@ -40,6 +41,7 @@ intel-media-driver
 git-delta
 go
 godot
+gopls
 greetd
 greetd-tuigreet
 grimblast
@@ -102,7 +104,6 @@ vlc-pugins-all
 w3m
 wireplumber
 wl-clipboard
-wlogout
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 yazi

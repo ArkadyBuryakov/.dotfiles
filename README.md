@@ -14,7 +14,6 @@
 - quickshell - status bar
 - rofi - application launcher
 - mako - notification daemon
-- wlogout - logout menu
 - nmtui - network manager
 - bluetuith - bluetooth manager
 - btop - process manager
@@ -30,9 +29,6 @@
 
 ### App launcher and notification
 ![](./.demo/rofi_mako.png)
-
-### WLogout menu
-![](./.demo/wlogout.png)
 
 ### Lock screen
 ![](./.demo/hyprlock.png)
