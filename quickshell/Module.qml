@@ -17,6 +17,12 @@ Item {
     property Component menu: null
 
     readonly property bool menuOpen: Popups.active === root
+    // Picked from the keyboard while it has no menu (see Popups.key)
+    readonly property bool selected: Popups.selected === root
+    // The open menu's content
+    readonly property Item menuItem: menuPopup.item
+    // Marks the bar items Left/Right step through
+    readonly property bool barModule: true
     property bool peeked: false
 
     signal clicked
@@ -28,18 +34,18 @@ Item {
     implicitHeight: Theme.barHeight
 
     onVisibleChanged: {
-        if (!visible && menuOpen)
+        if (!visible && (menuOpen || selected))
             Popups.close();
     }
     Component.onDestruction: {
-        if (menuOpen)
+        if (menuOpen || selected)
             Popups.close();
     }
 
     Rectangle {
         anchors.fill: parent
         color: Theme.accent
-        visible: root.menuOpen
+        visible: root.menuOpen || root.selected
     }
 
     Text {
@@ -66,7 +72,7 @@ Item {
         }
         onWheel: event => root.scrolled(event.angleDelta.y > 0)
         onContainsMouseChanged: {
-            if (!containsMouse)
+            if (!containsMouse && !root.selected)
                 root.peeked = false;
         }
     }
@@ -100,13 +106,43 @@ Item {
 
     // Closes the menu on a click anywhere else. The bar is part of the grab so
     // that clicking a module still reaches it, to close this menu or swap it
-    // for another.
+    // for another. The grab also moves the keyboard focus to the bar or the
+    // menu, for Popups.key.
     HyprlandFocusGrab {
-        active: root.menuOpen
+        id: grab
+        active: (root.menuOpen || root.selected) && !keyboardGuard.rearming
         windows: [menuPopup, root.QsWindow.window]
         onCleared: {
-            if (root.menuOpen)
+            if (root.menuOpen || root.selected)
                 Popups.close();
+        }
+    }
+
+    // Hyprland drops the keyboard from a live grab on some focus changes it
+    // does not check against the grab (seen when a notification comes in),
+    // leaving the menu open but deaf to keys. A new grab takes the keyboard
+    // back. A few tries per loss, so a grab that cannot get it does not keep
+    // bouncing the focus around.
+    Timer {
+        id: keyboardGuard
+
+        property bool rearming: false
+        property int tries: 0
+        readonly property bool engaged: root.menuOpen || root.selected
+        readonly property bool hasKeyboard: label.Window.active || menuPopup.focused
+
+        interval: 300
+        repeat: true
+        running: engaged && !hasKeyboard && tries < 3
+        onEngagedChanged: tries = 0
+        onHasKeyboardChanged: {
+            if (hasKeyboard)
+                tries = 0;
+        }
+        onTriggered: {
+            tries++;
+            rearming = true;
+            rearming = false;
         }
     }
 

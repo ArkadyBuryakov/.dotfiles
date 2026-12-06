@@ -9,6 +9,10 @@ PopupWindow {
     required property Item target
     property Component content: null
     property bool open: false
+    // The instantiated content, while open
+    readonly property Item item: loader.item
+    // Has the keyboard focus
+    readonly property bool focused: keyScope.Window.active
 
     // Distance from the bar. Hyprland itself keeps popups about as far from
     // the screen edge.
@@ -36,12 +40,23 @@ PopupWindow {
         border.width: Theme.borderWidth
         border.color: Theme.accent
 
-        Loader {
-            id: loader
+        // Holds the keyboard focus whenever the popup has it, and gets it
+        // back when a focused field inside is hidden. Keys the content leaves
+        // alone drive the menus (Popups.key).
+        FocusScope {
+            id: keyScope
             x: frame.inset
             y: frame.inset
-            active: root.open
-            sourceComponent: root.content
+            width: loader.implicitWidth
+            height: loader.implicitHeight
+            focus: true
+            Keys.onPressed: event => Popups.key(event)
+
+            Loader {
+                id: loader
+                active: root.open
+                sourceComponent: root.content
+            }
         }
     }
 }

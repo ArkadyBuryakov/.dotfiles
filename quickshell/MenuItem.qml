@@ -11,12 +11,20 @@ Rectangle {
     property string detail: ""
     property color detailColor: Theme.dim
 
+    // Keyboard navigation (Popups.key)
+    readonly property bool navigable: true
+    readonly property bool highlighted: Popups.cursor === root
+
     signal clicked
+
+    function activate() {
+        clicked();
+    }
 
     Layout.fillWidth: true
     implicitWidth: row.implicitWidth + 2 * Theme.padding
     implicitHeight: Theme.rowHeight
-    color: mouse.containsMouse ? Theme.accent : "transparent"
+    color: highlighted ? Theme.accent : "transparent"
 
     RowLayout {
         id: row
@@ -30,7 +38,7 @@ Rectangle {
             Layout.preferredWidth: 18
             horizontalAlignment: Text.AlignHCenter
             text: root.icon
-            color: mouse.containsMouse ? Theme.text : root.iconColor
+            color: root.highlighted ? Theme.text : root.iconColor
             visible: text !== ""
         }
         Label {
@@ -40,7 +48,7 @@ Rectangle {
         }
         Label {
             text: root.detail
-            color: mouse.containsMouse ? Theme.text : root.detailColor
+            color: root.highlighted ? Theme.text : root.detailColor
             visible: text !== ""
         }
     }
@@ -49,6 +57,7 @@ Rectangle {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
+        onContainsMouseChanged: Popups.hover(root, containsMouse)
         onClicked: root.clicked()
     }
 }

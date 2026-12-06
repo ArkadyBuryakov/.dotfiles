@@ -62,11 +62,23 @@ Module {
                 id: trayRow
 
                 required property SystemTrayItem modelData
+                readonly property bool navigable: true
+
+                // As a left click: the app's menu if that is all it has
+                function activate() {
+                    const item = modelData;
+                    if (item.onlyMenu && item.hasMenu) {
+                        root.showTrayMenu(item);
+                        return;
+                    }
+                    Popups.close();
+                    item.activate();
+                }
 
                 Layout.fillWidth: true
                 Layout.preferredWidth: 180
                 implicitHeight: Theme.rowHeight
-                color: trayMouse.containsMouse ? Theme.accent : "transparent"
+                color: Popups.cursor === trayRow ? Theme.accent : "transparent"
 
                 RowLayout {
                     anchors.fill: parent
@@ -101,17 +113,17 @@ Module {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                    onContainsMouseChanged: Popups.hover(trayRow, containsMouse)
                     onClicked: event => {
                         const item = trayRow.modelData;
-                        if (event.button === Qt.RightButton || (item.onlyMenu && item.hasMenu)) {
+                        if (event.button === Qt.RightButton) {
                             root.showTrayMenu(item);
-                            return;
-                        }
-                        Popups.close();
-                        if (event.button === Qt.MiddleButton)
+                        } else if (event.button === Qt.MiddleButton) {
+                            Popups.close();
                             item.secondaryActivate();
-                        else
-                            item.activate();
+                        } else {
+                            trayRow.activate();
+                        }
                     }
                 }
             }
@@ -136,10 +148,18 @@ Module {
 
         // The whole row flips the switch; the menu stays open
         Rectangle {
+            id: keepAwakeRow
+
+            readonly property bool navigable: true
+
+            function activate() {
+                KeepAwake.enabled = !KeepAwake.enabled;
+            }
+
             Layout.fillWidth: true
             Layout.preferredWidth: 180
             implicitHeight: Theme.rowHeight
-            color: keepAwakeMouse.containsMouse ? Theme.accent : "transparent"
+            color: Popups.cursor === keepAwakeRow ? Theme.accent : "transparent"
 
             RowLayout {
                 anchors.fill: parent
@@ -157,16 +177,17 @@ Module {
                     text: "Keep awake"
                 }
                 Toggle {
+                    navigable: false
                     checked: KeepAwake.enabled
                 }
             }
 
             // Above the switch, so its own click handler never sees the click
             MouseArea {
-                id: keepAwakeMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: KeepAwake.enabled = !KeepAwake.enabled
+                onContainsMouseChanged: Popups.hover(keepAwakeRow, containsMouse)
+                onClicked: keepAwakeRow.activate()
             }
         }
 

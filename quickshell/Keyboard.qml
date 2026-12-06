@@ -15,10 +15,14 @@ Singleton {
     property int index: 0
     readonly property string layout: layouts[index] ?? ""
 
+    function select(i) {
+        Quickshell.execDetached(["sh", "-c", `~/.config/hypr/scripts/switch-kb-layout.sh ${i}`]);
+    }
+
     // Switch to the next configured layout, wrapping around
     function next() {
         if (layouts.length > 0)
-            Quickshell.execDetached(["sh", "-c", `~/.config/hypr/scripts/switch-kb-layout.sh ${(index + 1) % layouts.length}`]);
+            select((index + 1) % layouts.length);
     }
 
     Process {

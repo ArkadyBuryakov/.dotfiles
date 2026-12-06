@@ -7,11 +7,19 @@ Rectangle {
     property alias icon: label.text
     property alias iconColor: label.color
 
+    // Keyboard navigation (Popups.key)
+    readonly property bool navigable: true
+    readonly property bool highlighted: Popups.cursor === root
+
     signal clicked
+
+    function activate() {
+        clicked();
+    }
 
     implicitWidth: Theme.rowHeight
     implicitHeight: Theme.rowHeight
-    color: mouse.containsMouse ? Theme.accent : "transparent"
+    color: highlighted ? Theme.accent : "transparent"
 
     Label {
         id: label
@@ -22,6 +30,7 @@ Rectangle {
         id: mouse
         anchors.fill: parent
         hoverEnabled: true
+        onContainsMouseChanged: Popups.hover(root, containsMouse)
         onClicked: root.clicked()
     }
 }

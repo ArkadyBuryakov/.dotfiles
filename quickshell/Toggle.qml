@@ -5,14 +5,20 @@ Rectangle {
     id: root
 
     property bool checked: false
+    // Keyboard navigation (Popups.key); off where the row around it handles it
+    property bool navigable: true
 
     signal toggled
+
+    function activate() {
+        toggled();
+    }
 
     implicitWidth: 34
     implicitHeight: 16
     color: checked ? Theme.accent : Theme.surface
-    border.width: 1
-    border.color: Theme.accent
+    border.width: Popups.cursor === root ? 2 : 1
+    border.color: Popups.cursor === root ? Theme.text : Theme.accent
 
     Rectangle {
         x: root.checked ? parent.width - width - 3 : 3

@@ -19,6 +19,13 @@ PanelWindow {
     // Matched by the blur layer rule in hypr/conf/visuals.lua
     WlrLayershell.namespace: "quickshell-bar"
 
+    // Keyboard focus lands here, rather than in a menu, while a module is
+    // selected without one (see Popups.key)
+    Item {
+        focus: true
+        Keys.onPressed: event => Popups.key(event)
+    }
+
     Workspaces {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -54,11 +61,7 @@ PanelWindow {
         //     color: Polls.clamav.cls === "threat" ? Theme.alert : Polls.clamav.cls === "stale" ? Theme.warning : Theme.fg
         //     onClicked: Quickshell.execDetached(["kitty", "-T", "Antivirus", "/etc/clamav/threat-manager.sh"])
         // }
-        Module {
-            name: "keyboard"
-            text: Keyboard.layout
-            onClicked: Keyboard.next()
-        }
+        Language {}
         Module {
             name: "cpu"
             text: `\u{F4BC} ${SysStats.cpu}%`
