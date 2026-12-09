@@ -23,6 +23,12 @@ Item {
     readonly property Item menuItem: menuPopup.item
     // Marks the bar items Left/Right step through
     readonly property bool barModule: true
+    // A second popup the menu opens beside itself (Power: an app's menu):
+    // its content while open, its window for the focus grab, and whether it
+    // has the keyboard
+    property Item subMenuItem: null
+    property var extraGrabWindows: []
+    property bool extraFocused: false
     property bool peeked: false
 
     signal clicked
@@ -111,7 +117,7 @@ Item {
     HyprlandFocusGrab {
         id: grab
         active: (root.menuOpen || root.selected) && !keyboardGuard.rearming
-        windows: [menuPopup, root.QsWindow.window]
+        windows: [menuPopup, root.QsWindow.window].concat(root.extraGrabWindows)
         onCleared: {
             if (root.menuOpen || root.selected)
                 Popups.close();
@@ -129,7 +135,7 @@ Item {
         property bool rearming: false
         property int tries: 0
         readonly property bool engaged: root.menuOpen || root.selected
-        readonly property bool hasKeyboard: label.Window.active || menuPopup.focused
+        readonly property bool hasKeyboard: label.Window.active || menuPopup.focused || root.extraFocused
 
         interval: 300
         repeat: true

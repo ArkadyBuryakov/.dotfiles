@@ -1,14 +1,17 @@
 import QtQuick
 import Quickshell
 
-// Framed popup shown just below `target`. `content` is instantiated only
-// while the popup is open.
+// Framed popup shown just below `target`, or with `sideways` to its left
+// (falling back to its right where there is no room), level with it - for a
+// menu row, the popup's first row lines up with it. `content` is instantiated
+// only while the popup is open.
 PopupWindow {
     id: root
 
     required property Item target
     property Component content: null
     property bool open: false
+    property bool sideways: false
     // The instantiated content, while open
     readonly property Item item: loader.item
     // Has the keyboard focus
@@ -17,12 +20,16 @@ PopupWindow {
     // Distance from the bar. Hyprland itself keeps popups about as far from
     // the screen edge.
     readonly property int gap: 4
+    // A menu row sits this far inside its popup's frame
+    readonly property int rowInset: Theme.borderWidth + Theme.popupPadding
 
     anchor.item: target
-    anchor.rect.x: target.width / 2
-    anchor.rect.y: target.height + gap
-    anchor.gravity: Edges.Bottom
-    anchor.adjustment: PopupAdjustment.SlideX
+    anchor.rect.x: sideways ? -rowInset - gap : (target?.width ?? 0) / 2
+    anchor.rect.y: sideways ? -rowInset : (target?.height ?? 0) + gap
+    anchor.rect.width: sideways ? (target?.width ?? 0) + 2 * (rowInset + gap) : 1
+    anchor.edges: sideways ? Edges.Top | Edges.Left : Edges.Top
+    anchor.gravity: sideways ? Edges.Bottom | Edges.Left : Edges.Bottom
+    anchor.adjustment: sideways ? PopupAdjustment.FlipX | PopupAdjustment.SlideY : PopupAdjustment.SlideX
 
     visible: open && loader.status === Loader.Ready
     implicitWidth: frame.width

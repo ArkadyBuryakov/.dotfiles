@@ -15,6 +15,12 @@ import Quickshell.Io
 //   Esc                close
 //   Up/Down, k/j       move through the menu's rows
 //   Space/Enter        activate the row (or the selected module)
+//   Menu, Shift+Enter  the row's secondary action, if it has one (secondary())
+// A module can open a second menu beside its own (Module.subMenuItem, Power's
+// app menus, opening to the left). While it is open the keys act in it:
+//   Left/h             enter the highlighted submenu (opensSubmenu)
+//   Right/l, Esc,      back out (its back()), finally returning to the main
+//   Backspace          menu
 //   Left/Right, h/l    move to the neighbouring module: open its menu, or
 //                      select it and show its hover card if it has none
 Singleton {
@@ -94,7 +100,7 @@ Singleton {
     }
 
     function moveCursor(step) {
-        const list = rows(active?.menuItem ?? null);
+        const list = rows(active?.subMenuItem ?? active?.menuItem ?? null);
         if (list.length === 0)
             return;
         const i = list.indexOf(cursor);
@@ -133,9 +139,30 @@ Singleton {
         // Leave shortcuts with Super/Ctrl/Alt to the compositor and apps
         if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
             return;
+        const sub = active?.subMenuItem ?? null;
+        if (sub) {
+            switch (event.key) {
+            case Qt.Key_Escape:
+            case Qt.Key_Backspace:
+            case Qt.Key_Right:
+            case Qt.Key_L:
+                sub.back();
+                event.accepted = true;
+                return;
+            case Qt.Key_Left:
+            case Qt.Key_H:
+                if (cursor?.opensSubmenu)
+                    cursor.activate();
+                event.accepted = true;
+                return;
+            }
+        }
         switch (event.key) {
         case Qt.Key_Escape:
             close();
+            break;
+        case Qt.Key_Menu:
+            cursor?.secondary?.();
             break;
         case Qt.Key_Down:
         case Qt.Key_J:
@@ -156,7 +183,9 @@ Singleton {
         case Qt.Key_Space:
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            if (active && cursor)
+            if (active && cursor && (event.modifiers & Qt.ShiftModifier) && cursor.secondary)
+                cursor.secondary();
+            else if (active && cursor)
                 cursor.activate();
             else if (selected)
                 selected.clicked();
