@@ -25,6 +25,24 @@ hl.window_rule({
 	stay_focused = true,
 })
 
+-- 1Password Quick Access (SUPER+/) hides itself as soon as another window
+-- gets focus, and with follow_mouse that is any mouse movement across another
+-- window. So the cursor jumps into it as it opens; moving out of it, clicking
+-- elsewhere or Esc closes it.
+hl.on("window.open", function(window)
+	if not (window and window.class == "com.onepassword.OnePassword" and (window.title or ""):find("^Quick Access")) then
+		return
+	end
+	local address = window.address
+	-- Once Hyprland has placed it
+	hl.timer(function()
+		local w = hl.get_window("address:" .. address)
+		if w then
+			hl.dispatch(hl.dsp.cursor.move({ x = w.at.x + w.size.x / 2, y = w.at.y + w.size.y / 2 }))
+		end
+	end, { timeout = 50, type = "oneshot" })
+end)
+
 hl.window_rule({
 	name = "Float GTK Portal file chooser dialogs",
 	match = { class = "(xdg-desktop-portal-gtk)" },
