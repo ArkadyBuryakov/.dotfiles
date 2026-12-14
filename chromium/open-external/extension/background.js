@@ -1,7 +1,8 @@
 // Bridges the Chromium web apps in chromium/webapps.json and the desktop,
 // through one long-lived native messaging port to open-external-host:
 //
-// - Links an app with `external_links` opens in a new tab/window are sent to
+// - Links an app with `external_links` opens in a new tab/window (from the
+//   page, or from the extension that draws it, like Passbolt) are sent to
 //   the host, which opens them with bin/url-router, and the Chromium tab is
 //   closed. Links to the app's own `hosts` and to `keep_hosts` stay; links to
 //   another app go out too, so url-router can route them to that app.
@@ -102,8 +103,13 @@ async function navigate({ app: id, url }) {
 // tabId -> Promise of the source app (null: not an app with external_links)
 const pending = new Map();
 
+// Tabs already handed off (or kept), so the two detection paths below can't
+// open the same link twice
+const decided = new Set();
+
 function handOff(tabId, url, source) {
-  if (!source || !/^https?:/.test(url)) return;
+  if (!source || !/^https?:/.test(url) || decided.has(tabId)) return;
+  decided.add(tabId);
   const host = hostOf(url);
   // The app's own pop-outs and sign-in stay here
   if (matches(host, source.hosts) || matches(host, config.keep_hosts)) return;
@@ -139,4 +145,46 @@ chrome.webNavigation.onBeforeNavigate.addListener((d) => {
   source.then((app) => handOff(d.tabId, d.url, app));
 });
 
-chrome.tabs.onRemoved.addListener((tabId) => pending.delete(tabId));
+// Apps drawn by a browser extension (Passbolt) open links from that
+// extension's service worker with chrome.tabs.create(): no opener, and no
+// onCreatedNavigationTarget. Chromium puts such tabs in a normal window, so a
+// tab without an opener that appears in a normal window while an app window
+// with `external_links` has focus is taken to come from that app.
+let focusedWindow = chrome.windows.WINDOW_ID_NONE;
+let previousWindow = chrome.windows.WINDOW_ID_NONE;
+chrome.windows.getLastFocused().then((w) => (focusedWindow = w.id)).catch(() => {});
+chrome.windows.onFocusChanged.addListener((id) => {
+  if (id === chrome.windows.WINDOW_ID_NONE || id === focusedWindow) return;
+  previousWindow = focusedWindow;
+  focusedWindow = id;
+});
+
+async function focusedApp(windowId) {
+  const win = await chrome.windows.get(windowId, { populate: true }).catch(() => null);
+  if (!win || win.type === "normal") return null;
+  const tab = win.tabs?.find((t) => t.active);
+  const app = tab && appFor(tab.url || tab.pendingUrl || "");
+  return app?.[1].external_links ? app[1] : null;
+}
+
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab.openerTabId !== undefined) return; // opened by a page: handled above
+  // A new window may already have taken focus
+  const appWindow = focusedWindow === tab.windowId ? previousWindow : focusedWindow;
+  if (appWindow === chrome.windows.WINDOW_ID_NONE) return;
+  const url = tab.pendingUrl || tab.url || "";
+  // Ctrl+T and other browser pages are the user's, not the app's
+  if (url && url !== "about:blank" && !/^https?:/.test(url)) return;
+
+  const source = chrome.windows
+    .get(tab.windowId)
+    .then((win) => (win.type === "normal" ? focusedApp(appWindow) : null))
+    .catch(() => null);
+  if (/^https?:/.test(url)) source.then((app) => handOff(tab.id, url, app));
+  else pending.set(tab.id, source);
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  pending.delete(tabId);
+  decided.delete(tabId);
+});

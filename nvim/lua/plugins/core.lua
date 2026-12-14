@@ -34,6 +34,12 @@ return {
     opts = {
       inlay_hints = { enabled = false },
       servers = {
+        ruff = {
+          -- ruff only hovers noqa codes; its empty replies make noice notify "No information available" next to basedpyright's hover
+          on_attach = function(client)
+            client.server_capabilities.hoverProvider = false
+          end,
+        },
         basedpyright = {
           -- uv workspaces: root at uv.lock (where .venv lives), not the member's pyproject.toml
           root_markers = { "uv.lock", { "pyrightconfig.json", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", "Pipfile", ".git" } },
