@@ -13,9 +13,10 @@ Named after the mechs from Pacific Rim: you drift with your agents.
 - `scan.sh` — enumerates kitty instances from `hyprctl clients -j` (one kitty
   process per OS window), queries each over its remote-control socket
   (`unix:@mykitty-<pid>`), and picks windows whose foreground process is a
-  known agent. Status is parsed from the terminal title Claude Code maintains
-  (spinner prefix `⠂`/`◑` = busy, `✳` = idle), optionally overridden by hook
-  state files.
+  known agent. Status comes from kitty's `program_status` (OSC 7501, emitted
+  by Claude Code: `working` = busy, `blocked` = waiting, cleared = idle), with
+  the terminal title as fallback (spinner prefix `⠂`/`◑` = busy, `✳` = idle),
+  optionally overridden by hook state files.
 - `focus.sh <kitty_pid> <win_id> [hypr_address]` — `hyprctl focuswindow` to
   the right workspace, then `kitten @ focus-window` to select the exact
   tab/window; `focus_on_activate` makes Hyprland follow.

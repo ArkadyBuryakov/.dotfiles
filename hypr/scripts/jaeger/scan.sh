@@ -7,9 +7,11 @@
 # Usage: scan.sh                one-shot
 #        scan.sh --watch [sec]  re-scan every N seconds (default 1)
 #
-# Status comes from the agent's terminal title (braille/◐◓◑◒ spinner = busy,
-# ✳ = idle),
-# overridden by hook-reported state files (see claude-hook.sh) when present.
+# Status comes from kitty's program_status (OSC 7501, emitted by Claude Code and
+# opencode: working = busy, blocked/error = waiting, idle/done = idle; Claude
+# clears it instead of reporting idle), falling back to the terminal title (braille/◐◓◑◒ spinner = busy,
+# ✳ = idle) for agents that only set a title. Hook-reported state files
+# (see claude-hook.sh) override both when present.
 
 AGENT_RE='^(claude|codex|opencode|aider|gemini|goose|crush)$'
 WRAPPER_RE='^(node|bun|deno|python[0-9.]*)$'
@@ -71,9 +73,14 @@ scan() {
           cwd: $fp.cwd,
           project: ($fp.cwd | split("/") | last),
           task: ($w.title | sub("^[⠀-⣿◐-◓✳✻] *"; "") | if . == "Claude Code" then "" else . end),
-          status: (if $w.needs_attention then "waiting"
+          status: (([$w.program_status // [] | .[] | .state]) as $ps
+                   | if $w.needs_attention or ($ps | index("blocked")) then "waiting"
+                   elif ($ps | index("working")) then "busy"
+                   elif ($ps | index("error")) then "waiting"
+                   elif ($ps | index("idle")) or ($ps | index("done")) then "idle"
                    elif ($w.title | test("^[⠀-⣿◐-◓]")) then "busy"
                    elif ($w.title | test("^[✳✻]")) then "idle"
+                   elif ($w | has("program_status")) and $name == "claude" then "idle"
                    else "unknown" end),
           kitty_pid: $kpid,
           kitty_win_id: $w.id,
