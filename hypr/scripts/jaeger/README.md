@@ -1,10 +1,13 @@
 # jaeger
 
-Side panel for Hyprland showing AI agents (Claude Code, codex, aider, …)
-running across all kitty OS windows: project, git branch, live status, current
-task and workspace. Click a card to jump to the agent — workspace, kitty OS
-window, tab and window. The agent whose terminal window currently has focus
-gets a highlighted border.
+AI agents (Claude Code, codex, aider, …) running across all kitty OS windows:
+project, git branch, live status, current task and workspace. Click a card to
+jump to the agent — workspace, kitty OS window, tab and window. The agent whose
+terminal window currently has focus gets a highlighted border.
+
+It is a regular window (class `jaeger`) that lives as a tab of the sidebar
+(`quickshell/Sidebar.qml`, `hypr/conf/sidebar.lua`): it docks there as it
+opens, wherever it is started from.
 
 Named after the mechs from Pacific Rim: you drift with your agents.
 
@@ -20,13 +23,13 @@ Named after the mechs from Pacific Rim: you drift with your agents.
 - `focus.sh <kitty_pid> <win_id> [hypr_address]` — `hyprctl focuswindow` to
   the right workspace, then `kitten @ focus-window` to select the exact
   tab/window; `focus_on_activate` makes Hyprland follow.
-- `shell.qml` — Quickshell panel: polls `scan.sh` every 1.5 s and rescans
-  instantly on Hyprland window/workspace events.
-- `jaeger.sh [start|stop|all|one|toggle]` — launcher. `all` toggles panels on
-  every monitor; `one` toggles a single panel on the focused monitor (hidden →
-  open here, open elsewhere → move here, open here → close). In one-mode the
-  panel follows focus if its monitor is unplugged, and closes if no monitors
-  remain. `toggle` is an alias for `all`.
+- `shell.qml` — Quickshell window (`//@ pragma AppId jaeger`): polls
+  `scan.sh` every 1.5 s and rescans instantly on Hyprland window/workspace
+  events. Closing the window quits it.
+- `jaeger.sh [start|stop|restart]` — starts/stops the window. To also bring a
+  running one into the sidebar, go through `require("conf/sidebar").summon`
+  (what SUPER+Tab and the launcher entry do).
+- `goto.sh <n>` — jump to the Nth agent (SUPER+ALT+1…9).
 - `claude-hook.sh` — optional Claude Code hook for precise status
   (adds a "waiting for input" state that title parsing can't detect).
 
@@ -36,13 +39,9 @@ Named after the mechs from Pacific Rim: you drift with your agents.
 sudo pacman -S quickshell
 ```
 
-Hyprland config:
-
-```conf
-exec-once = ~/.config/hypr/scripts/jaeger/jaeger.sh start
-bind = $mainMod, Tab, exec, ~/.config/hypr/scripts/jaeger/jaeger.sh one
-bind = $mainMod SHIFT, Tab, exec, ~/.config/hypr/scripts/jaeger/jaeger.sh all
-```
+- Launcher entry: `applications/org.arkady.jaeger.desktop` (install with
+  `applications/desktop_symlinks.sh`), "Jaeger" in rofi.
+- `hypr/conf/sidebar.lua`: `jaeger` is in `AUTODOCK`.
 
 ## Optional: precise status via Claude Code hooks
 

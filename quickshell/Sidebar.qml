@@ -127,6 +127,17 @@ Singleton {
         state.widths = Object.assign({}, widths, { [screen.name]: width });
     }
 
+    // Move the inner edge of an open sidebar by dx (negative: to the left),
+    // which widens it on one side and narrows it on the other.
+    function nudge(name: string, dx: int) {
+        const screen = Quickshell.screens.find(screen => screen.name === name);
+        if (!screen || !isOpen(name))
+            return;
+        const width = stripWidth(screen) + (side(name) === "left" ? dx : -dx);
+        setWidth(screen, Math.max(minWidth, Math.min(maxWidth(screen), width)));
+        save();
+    }
+
     function save() {
         // Would write the empty state over the one still to be read
         if (!restored)
@@ -591,6 +602,9 @@ Singleton {
                     break;
                 case "shift":
                     root.shift(args[0], parseInt(args[1]));
+                    break;
+                case "nudge":
+                    root.nudge(args[0], parseInt(args[1]));
                     break;
                 }
                 break;

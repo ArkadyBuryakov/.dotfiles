@@ -344,6 +344,16 @@ function M.toggle()
 	end
 end
 
+--- Move the inner edge of the open sidebar of the focused monitor.
+---@param dx integer pixels, negative to the left
+function M.nudge(dx)
+	local window = hl.get_active_window()
+	local monitor = window and window.monitor or hl.get_active_monitor()
+	if monitor and open_side(monitor) then
+		ask("nudge", monitor.name, dx)
+	end
+end
+
 --- Put the focused window into the sidebar of its monitor, or take it out.
 function M.toggle_window()
 	local window = hl.get_active_window()
@@ -573,8 +583,8 @@ function M.focus(direction)
 end
 
 -- Windows of these classes go into the sidebar of their monitor as they open
--- (Claude Code launchers in ~/.local/share/applications)
-local AUTODOCK = { ["claude-code"] = true }
+-- (Claude Code launchers in ~/.local/share/applications, hypr/scripts/jaeger)
+local AUTODOCK = { ["claude-code"] = true, jaeger = true }
 
 hl.on("window.open", function(window)
 	if not (window and AUTODOCK[window.initial_class]) then
@@ -609,5 +619,6 @@ function M.summon(class, command)
 		hl.dispatch(hl.dsp.exec_cmd(command))
 	end
 end
+
 
 return M

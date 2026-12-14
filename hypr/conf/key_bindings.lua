@@ -42,9 +42,38 @@ bindp(mainMod .. " + SHIFT + escape", hl.dsp.exec_cmd("qs ipc call bar toggle po
 bindp(mainMod .. " + ALT + escape", hl.dsp.exec_cmd("qs ipc call keepawake toggle"))
 bindp(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 bindp(mainMod .. " + SHIFT + V", unless_docked(hl.dsp.window.pin()))
--- Open / close the sidebar; put the focused window into it / take it out
+-- SUPER + Tab or backslash opens / closes the sidebar, on the side it was last
+-- on, as the key is let go. Held down, SUPER + left/h and right/l move its
+-- inner edge instead of the focus (a right sidebar grows to the left, a left
+-- one shrinks; see focus below), and letting go leaves it as it is.
+-- SUPER + SHIFT + backslash puts the focused window into it / takes it out
 -- (quickshell/Sidebar.qml)
-bindp(mainMod .. " + backslash", sidebar.toggle)
+-- No submap: Hyprland skips a release bind of another submap than the press
+-- was in. The release binds pass the key on, or apps would never see Tab let go.
+local SIDEBAR_STEP = 40
+-- Tab / backslash is held down; resized: the edge moved meanwhile
+local sidebar_held, sidebar_resized = false, false
+
+local function sidebar_hold()
+	sidebar_held, sidebar_resized = true, false
+end
+
+local function sidebar_release()
+	if not sidebar_held then
+		return
+	end
+	sidebar_held = false
+	if not sidebar_resized then
+		sidebar.toggle()
+	end
+end
+
+for _, key in ipairs({ "Tab", "backslash" }) do
+	bindp(mainMod .. " + " .. key, sidebar_hold)
+	-- Let go with SUPER still down, or after it
+	bindp(mainMod .. " + " .. key, sidebar_release, { release = true, non_consuming = true })
+	bindp(key, sidebar_release, { release = true, ignore_mods = true, non_consuming = true })
+end
 bindp(mainMod .. " + SHIFT + backslash", sidebar.toggle_window)
 bindp(
 	mainMod .. " + SUPER_L",
@@ -79,8 +108,6 @@ bindp(mainMod .. " + N", hl.dsp.exec_cmd('~/.config/hypr/scripts/toggle_vpn.sh "
 bindp(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd('~/.config/hypr/scripts/toggle_vpn.sh "Personal RU"'))
 bindp(mainMod .. " + D", hl.dsp.exec_cmd("~/.config/hypr/scripts/toggle_dnd.sh"))
 bindp(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd("makoctl dismiss -a"))
-bindp(mainMod .. " + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/jaeger/jaeger.sh one"))
-bindp(mainMod .. " + SHIFT + Tab", hl.dsp.exec_cmd("~/.config/hypr/scripts/jaeger/jaeger.sh all"))
 for i = 1, 9 do
 	bindp(mainMod .. " + ALT + " .. i, hl.dsp.exec_cmd("~/.config/hypr/scripts/jaeger/goto.sh " .. i))
 end
@@ -124,9 +151,16 @@ bindp(mainMod .. " + SHIFT + f23", hl.dsp.exec_cmd('zen-browser --new-window "ht
 
 -- Move focus with mainMod + arrow keys
 -- Goes through conf/sidebar.lua so that a docked window can be reached too
+-- With SUPER + Tab / backslash held, left and right move the sidebar edge
 local function focus(direction)
+	local dx = ({ left = -SIDEBAR_STEP, right = SIDEBAR_STEP })[direction]
 	return function()
-		sidebar.focus(direction)
+		if sidebar_held and dx then
+			sidebar_resized = true
+			sidebar.nudge(dx)
+		else
+			sidebar.focus(direction)
+		end
 	end
 end
 -- Moving goes through it as well: towards the sidebar from the outermost

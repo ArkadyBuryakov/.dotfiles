@@ -32,13 +32,6 @@ hl.layer_rule({
 })
 hl.layer_rule({ match = { namespace = "logout_dialog" }, blur = true })
 
--- Slide jaeger panel from/to the left edge on open/close
-hl.layer_rule({
-	name = "jaeger slide",
-	match = { namespace = "jaeger" },
-	animation = "slide left",
-})
-
 -- General settings
 hl.config({
 	general = {

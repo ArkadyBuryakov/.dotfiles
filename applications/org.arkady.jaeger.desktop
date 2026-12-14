@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Jaeger
+Comment=AI agents running in kitty, as a sidebar tab
+Exec=hyprctl eval "require('conf/sidebar').summon('jaeger', '~/.config/hypr/scripts/jaeger/jaeger.sh')"
+StartupWMClass=jaeger
+Categories=Development;
+Icon=org.arkady.jaeger
+OnlyShowIn=Hyprland;
+Version=1.0
+Type=Application
+Terminal=false
