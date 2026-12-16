@@ -20,9 +20,11 @@ Named after the mechs from Pacific Rim: you drift with your agents.
   by Claude Code: `working` = busy, `blocked` = waiting, cleared = idle), with
   the terminal title as fallback (spinner prefix `⠂`/`◑` = busy, `✳` = idle),
   optionally overridden by hook state files.
-- `focus.sh <kitty_pid> <win_id> [hypr_address]` — `hyprctl focuswindow` to
-  the right workspace, then `kitten @ focus-window` to select the exact
-  tab/window; `focus_on_activate` makes Hyprland follow.
+- `focus.sh [--no-warp] <kitty_pid> <win_id> [hypr_address]` — hides a
+  special workspace shown over the target window, focuses the window (to the
+  right workspace), then `kitten @ focus-window` to select the exact
+  tab/window; `focus_on_activate` makes Hyprland follow. `--no-warp` (used by
+  a click in the panel) leaves the cursor where it is.
 - `shell.qml` — Quickshell window (`//@ pragma AppId jaeger`): polls
   `scan.sh` every 1.5 s and rescans instantly on Hyprland window/workspace
   events. Closing the window quits it.

@@ -180,7 +180,7 @@ ShellRoot {
                     }
 
                     TapHandler {
-                        onTapped: Quickshell.execDetached([root.dir + "/focus.sh", String(card.modelData.kitty_pid), String(card.modelData.kitty_win_id), String(card.modelData.hypr_address ?? "")])
+                        onTapped: Quickshell.execDetached([root.dir + "/focus.sh", "--no-warp", String(card.modelData.kitty_pid), String(card.modelData.kitty_win_id), String(card.modelData.hypr_address ?? "")])
                     }
 
                     ColumnLayout {

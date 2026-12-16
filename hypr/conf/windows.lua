@@ -43,6 +43,15 @@ hl.on("window.open", function(window)
 	end, { timeout = 50, type = "oneshot" })
 end)
 
+-- Hovering Jaeger doesn't focus it, so a stray mouse move doesn't pull focus
+-- away from the window I'm typing in. Click it to focus it.
+hl.window_rule({
+	name = "Jaeger: no focus on hover",
+	match = { class = "(jaeger)" },
+
+	no_follow_mouse = true,
+})
+
 hl.window_rule({
 	name = "Float GTK Portal file chooser dialogs",
 	match = { class = "(xdg-desktop-portal-gtk)" },
