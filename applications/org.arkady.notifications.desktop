@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Notifications
+Comment=Notification center, as a sidebar tab
+Exec=qs ipc call notifications open
+Categories=System;
+Icon=org.arkady.notifications
+OnlyShowIn=Hyprland;
+Version=1.0
+Type=Application
+Terminal=false

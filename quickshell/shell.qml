@@ -20,4 +20,11 @@ ShellRoot {
 
         SidebarBackdrop {}
     }
+
+    // Notification center, docked into the sidebar while open
+    LazyLoader {
+        active: Notifications.shown
+
+        NotificationCenter {}
+    }
 }

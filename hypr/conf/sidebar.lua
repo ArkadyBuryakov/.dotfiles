@@ -585,9 +585,17 @@ end
 -- Windows of these classes go into the sidebar of their monitor as they open
 -- (Claude Code launchers in ~/.local/share/applications, hypr/scripts/jaeger)
 local AUTODOCK = { ["claude-code"] = true, jaeger = true }
+-- ... and windows of these classes with these titles (the notification
+-- center of the bar's Quickshell: quickshell/NotificationCenter.qml)
+local AUTODOCK_TITLES = { ["org.quickshell"] = { Notifications = true } }
+
+local function autodocks(window)
+	local titles = AUTODOCK_TITLES[window.initial_class]
+	return AUTODOCK[window.initial_class] or (titles and titles[window.initial_title]) or false
+end
 
 hl.on("window.open", function(window)
-	if not (window and AUTODOCK[window.initial_class]) then
+	if not (window and autodocks(window)) then
 		return
 	end
 	local address = window.address
@@ -600,14 +608,16 @@ hl.on("window.open", function(window)
 	end, { timeout = 50, type = "oneshot" })
 end)
 
---- Bring a window of a class into the sidebar of the focused monitor, on show
---- and focused; start it with the command if there is none.
+--- Bring a window of a class (and title, if given) into the sidebar of the
+--- focused monitor, on show and focused; start it with the command if there
+--- is none.
 ---@param class string
----@param command string
-function M.summon(class, command)
+---@param command string|nil
+---@param title string|nil
+function M.summon(class, command, title)
 	local window
 	for _, w in ipairs(hl.get_windows()) do
-		if w.initial_class == class then
+		if w.initial_class == class and (not title or w.initial_title == title) then
 			window = w
 			break
 		end
@@ -615,7 +625,7 @@ function M.summon(class, command)
 	local monitor = hl.get_active_monitor()
 	if window and monitor then
 		ask("add", window.address, monitor.name)
-	else
+	elseif command then
 		hl.dispatch(hl.dsp.exec_cmd(command))
 	end
 end

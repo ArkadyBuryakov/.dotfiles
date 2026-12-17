@@ -4,8 +4,9 @@ import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Wayland
 
-// System menu: tray apps (StatusNotifierItems such as MEGAsync, Telegram) on
-// top, session actions below. Tray row: click activates the app, middle click
+// System menu: toggles and shortcuts (Keep awake, Notifications, Agents) on
+// top, tray apps (StatusNotifierItems such as MEGAsync, Telegram) below them,
+// session actions at the bottom. Tray row: click activates the app, middle click
 // is its secondary action, right click (or Menu / Shift+Enter) opens the
 // app's own menu in a popup to the left of this one.
 Module {
@@ -72,8 +73,92 @@ Module {
         window: root.QsWindow.window
     }
 
+    // Divider in the frame's border style, running across the popup's
+    // padding so it meets the border on both sides.
+    component Divider: Item {
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        Layout.bottomMargin: 4
+        implicitHeight: Theme.borderWidth
+
+        Rectangle {
+            x: -Theme.popupPadding
+            width: parent.width + 2 * Theme.popupPadding
+            height: parent.height
+            color: Theme.accent
+        }
+    }
+
     menu: ColumnLayout {
         spacing: 2
+
+        // The whole row flips the switch; the menu stays open
+        Rectangle {
+            id: keepAwakeRow
+
+            readonly property bool navigable: true
+
+            function activate() {
+                KeepAwake.enabled = !KeepAwake.enabled;
+            }
+
+            Layout.fillWidth: true
+            Layout.preferredWidth: 180
+            implicitHeight: Theme.rowHeight
+            color: Popups.cursor === keepAwakeRow ? Theme.accent : "transparent"
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.padding
+                anchors.rightMargin: Theme.padding
+                spacing: Theme.padding
+
+                Label {
+                    Layout.preferredWidth: 18
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "\u{F0176}"
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "Keep awake"
+                }
+                Toggle {
+                    navigable: false
+                    checked: KeepAwake.enabled
+                }
+            }
+
+            // Above the switch, so its own click handler never sees the click
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onContainsMouseChanged: Popups.hover(keepAwakeRow, containsMouse)
+                onClicked: keepAwakeRow.activate()
+            }
+        }
+
+        MenuItem {
+            Layout.preferredWidth: 180
+            icon: Notifications.dnd ? "\u{F009B}" : "\u{F009A}"
+            text: "Notifications"
+            detail: Notifications.items.length || ""
+            onClicked: {
+                Popups.close();
+                Notifications.open();
+            }
+        }
+
+        MenuItem {
+            Layout.preferredWidth: 180
+            icon: "\u{F1897}"
+            text: "Agents"
+            onClicked: {
+                Popups.close();
+                Quickshell.execDetached(["hyprctl", "eval", "require('conf/sidebar').summon('jaeger', '~/.config/hypr/scripts/jaeger/jaeger.sh')"]);
+            }
+        }
+
+        Divider {}
 
         Heading {
             visible: root.trayItems.length > 0
@@ -158,66 +243,8 @@ Module {
             }
         }
 
-        // Divider in the frame's border style, running across the popup's
-        // padding so it meets the border on both sides.
-        Item {
+        Divider {
             visible: root.trayItems.length > 0
-            Layout.fillWidth: true
-            Layout.topMargin: 4
-            Layout.bottomMargin: 4
-            implicitHeight: Theme.borderWidth
-
-            Rectangle {
-                x: -Theme.popupPadding
-                width: parent.width + 2 * Theme.popupPadding
-                height: parent.height
-                color: Theme.accent
-            }
-        }
-
-        // The whole row flips the switch; the menu stays open
-        Rectangle {
-            id: keepAwakeRow
-
-            readonly property bool navigable: true
-
-            function activate() {
-                KeepAwake.enabled = !KeepAwake.enabled;
-            }
-
-            Layout.fillWidth: true
-            Layout.preferredWidth: 180
-            implicitHeight: Theme.rowHeight
-            color: Popups.cursor === keepAwakeRow ? Theme.accent : "transparent"
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: Theme.padding
-                anchors.rightMargin: Theme.padding
-                spacing: Theme.padding
-
-                Label {
-                    Layout.preferredWidth: 18
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "\u{F0176}"
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: "Keep awake"
-                }
-                Toggle {
-                    navigable: false
-                    checked: KeepAwake.enabled
-                }
-            }
-
-            // Above the switch, so its own click handler never sees the click
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                onContainsMouseChanged: Popups.hover(keepAwakeRow, containsMouse)
-                onClicked: keepAwakeRow.activate()
-            }
         }
 
         Repeater {
