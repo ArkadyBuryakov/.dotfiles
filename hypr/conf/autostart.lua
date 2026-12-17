@@ -42,4 +42,8 @@ hl.on("hyprland.start", function()
 
 	-- Setup 1password. Run it with flags so it could show windows and sync X11 clipboard to copy from app
 	hl.exec_cmd("clipsync watch without-notifications")
+
+	-- Clipboard keeps its one entry after the app that copied it closes;
+	-- passwords (x-kde-passwordManagerHint) are wiped after a minute (bin/clipkeep)
+	hl.exec_cmd("clipkeep")
 end)

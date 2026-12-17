@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+#
+# clipkeep: a clipboard that holds exactly one entry, the last thing copied,
+# and keeps it after the app that copied it is gone (no history is kept).
+# Passwords expire: copied with the x-kde-passwordManagerHint MIME type (the
+# hint password managers such as KeePassXC set, which wl-paste reports as
+# CLIPBOARD_STATE=sensitive), they are wiped from the clipboard after
+# CLIPKEEP_TTL seconds (default 60), unless something else was copied since.
+#
+# The keeping is done by wl-clip-persist, which takes every copy over, with
+# all its MIME types, as soon as it is made. The expiry runs from wl-paste
+# --watch.
+#
+# Usage:
+#   clipkeep            start (from hypr/conf/autostart.lua); replaces a
+#                       running one
+#   clipkeep stop
+#   clipkeep on-change  run by wl-paste --watch, with the content on stdin
+
+TTL="${CLIPKEEP_TTL:-60}"
+RUN="${XDG_RUNTIME_DIR:-/tmp}"
+# "<epoch seconds> <sha256>" of the last secret copied
+TOKEN="$RUN/clipkeep.secret"
+# pid of the process waiting to wipe it
+WAITER="$RUN/clipkeep.waiter"
+
+digest() {
+  sha256sum | cut -d' ' -f1
+}
+
+stop() {
+  pkill -u "$USER" -x wl-clip-persist
+  pkill -u "$USER" -f '^wl-paste --watch [^ ]*clipkeep on-change'
+}
+
+# The secret is still there once its time is up (a copy since replaced it,
+# or the same one copied again restarted the clock): wipe it. Also from the
+# X11 clipboard, where clipsync has mirrored it.
+expire() {
+  local at hash left
+  while read -r at hash <"$TOKEN" 2>/dev/null; do
+    left=$((at + TTL - $(date +%s)))
+    ((left > 0)) || break
+    sleep "$left"
+  done
+  [[ -n "$hash" ]] || exit 0
+  rm -f "$TOKEN" "$WAITER"
+  if [[ "$(wl-paste -n 2>/dev/null | digest)" == "$hash" ]]; then
+    wl-copy --clear
+  fi
+  if [[ -n "$DISPLAY" ]] && command -v xclip >/dev/null &&
+    [[ "$(xclip -o -selection clipboard 2>/dev/null | digest)" == "$hash" ]]; then
+    xclip -selection clipboard -i /dev/null
+  fi
+}
+
+on_change() {
+  if [[ "$CLIPBOARD_STATE" != sensitive ]]; then
+    cat >/dev/null
+    exit 0
+  fi
+  # wl-clip-persist taking the copy over announces it again right away: same
+  # content, the clock keeps running
+  local hash now at old
+  hash="$(digest)"
+  now="$(date +%s)"
+  read -r at old <"$TOKEN" 2>/dev/null
+  [[ "$old" == "$hash" ]] && ((now - at <= 2)) || echo "$now $hash" >"$TOKEN"
+  # One waiter at a time; it reads the token again when it wakes up
+  if [[ -f "$WAITER" ]] && kill -0 "$(cat "$WAITER")" 2>/dev/null; then
+    exit 0
+  fi
+  setsid "$0" expire </dev/null >/dev/null 2>&1 &
+  echo $! >"$WAITER"
+}
+
+case "${1:-start}" in
+start)
+  stop
+  wl-clip-persist --clipboard regular >/dev/null 2>&1 &
+  exec wl-paste --watch "$(readlink -f "$0")" on-change
+  ;;
+stop) stop ;;
+on-change) on_change ;;
+expire) expire ;;
+*)
+  echo "Usage: $0 [start|stop]" >&2
+  exit 1
+  ;;
+esac

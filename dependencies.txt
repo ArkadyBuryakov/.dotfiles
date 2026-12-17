@@ -104,6 +104,7 @@ vlc-pugins-all
 w3m
 wireplumber
 wl-clipboard
+wl-clip-persist
 xdg-desktop-portal-gtk
 xdg-desktop-portal-hyprland
 yazi
