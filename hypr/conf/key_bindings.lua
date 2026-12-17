@@ -147,6 +147,21 @@ bindp("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true
 bindp("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), { locked = true })
 bindp("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), { locked = true })
 bindp("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
+-- The same from the keyboard: SUPER + ALT + arrows / hjkl, space plays / pauses
+local volume = "~/.config/hypr/scripts/volume.sh "
+for _, key in ipairs({ "left", "h" }) do
+	bindp(mainMod .. " + ALT + " .. key, hl.dsp.exec_cmd("playerctl previous"), { locked = true })
+end
+for _, key in ipairs({ "right", "l" }) do
+	bindp(mainMod .. " + ALT + " .. key, hl.dsp.exec_cmd("playerctl next"), { locked = true })
+end
+for _, key in ipairs({ "up", "k" }) do
+	bindp(mainMod .. " + ALT + " .. key, hl.dsp.exec_cmd(volume .. "up"), { locked = true, repeating = true })
+end
+for _, key in ipairs({ "down", "j" }) do
+	bindp(mainMod .. " + ALT + " .. key, hl.dsp.exec_cmd(volume .. "down"), { locked = true, repeating = true })
+end
+bindp(mainMod .. " + ALT + space", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
 bindp(mainMod .. " + SHIFT + f23", hl.dsp.exec_cmd('zen-browser --new-window "https://claude.ai/new"'))
 
 -- Move focus with mainMod + arrow keys
