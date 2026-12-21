@@ -245,8 +245,8 @@ Module {
                 icon: root.vpnIcon
                 iconColor: modelData.active ? Theme.good : Theme.text
                 text: modelData.name
-                detail: modelData.active ? "Connected" : ""
-                detailColor: Theme.good
+                detail: modelData.active ? "Connected" : modelData.connecting ? "Connecting…" : ""
+                detailColor: modelData.active ? Theme.good : Theme.dim
                 onClicked: Vpn.toggle(modelData.name)
             }
         }
