@@ -76,7 +76,8 @@ for _, key in ipairs({ "Tab", "backslash" }) do
 end
 bindp(mainMod .. " + SHIFT + backslash", sidebar.toggle_window)
 bindp(
-	mainMod .. " + SUPER_L",
+	-- By keycode: the SUPER_L keysym no longer matches (Hyprland 0.57.2)
+	mainMod .. " + code:133",
 	hl.dsp.exec_cmd("pkill " .. menu .. " || { ~/.config/rofi/scan-projects.sh; " .. menu .. " -show drun; }"),
 	{ release = true }
 )
