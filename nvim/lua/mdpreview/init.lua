@@ -1,6 +1,8 @@
 -- Markdown/PlantUML preview: one Chromium app window per nvim session, one tab per file.
 -- Attached buffers push their contents on every change; once a buffer is unloaded,
 -- its tab follows the file on disk instead. Window and server die with nvim.
+-- Edits made in the page (checkboxes, double-click block editing) land in the buffer, or in
+-- the file when no buffer is loaded.
 local M = {}
 
 local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h")
@@ -88,13 +90,67 @@ local function attach(buf, path)
   })
 end
 
-local function on_stdout(_, lines)
-  for _, line in ipairs(lines) do
+-- Line at 0-based `at` onward equals `old`?
+local function lines_match(lines, at, old)
+  for i, l in ipairs(old) do
+    if lines[at + i] ~= l then
+      return false
+    end
+  end
+  return true
+end
+
+-- Edit from the preview page: replace the lines `old` (expected at 0-based `start`) with `new`.
+-- If the text moved meanwhile, a single other match is used; otherwise the edit is refused.
+local function apply_edit(msg)
+  local function fail(why)
+    send({ cmd = "edit_failed", path = msg.path, msg = why })
+  end
+  local buf
+  for b, p in pairs(attached) do
+    if p == msg.path then
+      buf = b
+    end
+  end
+  if not buf or not vim.api.nvim_buf_is_loaded(buf) then
+    return fail("the nvim buffer is gone; try again")
+  end
+  if not vim.bo[buf].modifiable then
+    return fail("the nvim buffer is not modifiable")
+  end
+  local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+  local old, start = msg.old, msg.start
+  if #old == 0 or not lines_match(lines, start, old) then
+    start = nil
+    for i = 0, #lines - #old do
+      if #old > 0 and lines_match(lines, i, old) then
+        if start then
+          return fail("the text changed in nvim; edit not applied")
+        end
+        start = i
+      end
+    end
+    if not start then
+      return fail("the text changed in nvim; edit not applied")
+    end
+  end
+  vim.api.nvim_buf_set_lines(buf, start, start + #old, false, msg.new)
+  -- TextChanged only fires for the current buffer, so push the result ourselves.
+  send({ cmd = "update", path = msg.path, content = buf_content(buf) })
+end
+
+local partial = "" -- on_stdout may split a line across calls
+local function on_stdout(_, data)
+  data[1] = partial .. data[1]
+  partial = table.remove(data)
+  for _, line in ipairs(data) do
     local ok, msg = pcall(vim.json.decode, line)
     if ok and type(msg) == "table" then
       if msg.port then
         port = msg.port
         open_window()
+      elseif msg.event == "edit" then
+        apply_edit(msg)
       elseif msg.event == "closed" then
         previewed[msg.path] = nil
         for buf, path in pairs(attached) do
@@ -138,6 +194,7 @@ local function start_server()
     M._autocmds = true
     create_global_autocmds()
   end
+  partial = ""
   local label = "preview · " .. vim.fn.fnamemodify(vim.fn.getcwd(), ":~")
   server = vim.fn.jobstart({ "python3", dir .. "/server.py", label }, {
     on_stdout = on_stdout,

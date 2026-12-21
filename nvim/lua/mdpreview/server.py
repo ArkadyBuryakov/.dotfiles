@@ -3,8 +3,11 @@
 
 nvim talks to it over stdin/stdout, one JSON object per line:
   in:  {"cmd": "open"|"update"|"detach", "path": ..., "content": ...}
+       {"cmd": "edit_failed", "path": ..., "msg": ...} when nvim refused an edit
   out: {"port": N} once listening, {"event": "closed", "path": ...} when a tab is closed in the UI
-The page gets state over SSE (/events). Tabs whose nvim buffer is gone follow the file on disk.
+       {"event": "edit", "path", "start", "old", "new"} edit from the page for an attached buffer
+The page gets state over SSE (/events). Tabs whose nvim buffer is gone follow the file on disk,
+and edits made in the page to such tabs are written to the file directly.
 The server exits when stdin closes, i.e. when nvim exits.
 """
 import hashlib
@@ -119,6 +122,50 @@ def close_tab(path):
     emit({"event": "closed", "path": path})
 
 
+def edit_failed(path, why):
+    with lock:
+        broadcast({"type": "toast", "text": f"{os.path.basename(path)}: {why}"})
+        if path in tabs:
+            broadcast({"type": "tab", "tab": tab_json(path)})  # undo the page's optimistic render
+
+
+def locate(lines, start, old):
+    """Index where `old` sits in `lines`: at `start` if it still does, else its only other match."""
+    n = len(old)
+    if n and lines[start:start + n] == old:
+        return start
+    hits = [i for i in range(len(lines) - n + 1) if n and lines[i:i + n] == old]
+    return hits[0] if len(hits) == 1 else None
+
+
+def edit(msg):
+    """Replace lines `old` (expected at 0-based `start`) with `new`, in the nvim buffer or the file."""
+    path, start, old, new = msg.get("path"), msg.get("start"), msg.get("old"), msg.get("new")
+    if not (isinstance(start, int) and isinstance(old, list) and isinstance(new, list)
+            and all(isinstance(x, str) for x in old + new)):
+        return
+    with lock:
+        if path not in tabs:
+            return
+        if tabs[path]["attached"]:
+            emit({"event": "edit", "path": path, "start": start, "old": old, "new": new})
+            return
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.read().split("\n")
+            at = locate(lines, start, old)
+            if at is None:
+                return edit_failed(path, "the file changed; edit not applied")
+            lines[at:at + len(old)] = new
+            content = "\n".join(lines)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            tabs[path]["mtime"] = os.stat(path).st_mtime
+        except (OSError, UnicodeDecodeError) as e:
+            return edit_failed(path, str(e))
+        set_content(path, content, False)
+
+
 def handle_command(msg):
     cmd, path = msg.get("cmd"), msg.get("path")
     if cmd == "open":
@@ -134,6 +181,8 @@ def handle_command(msg):
                 content, mtime = read_file(path)
                 tabs[path]["mtime"] = mtime
                 set_content(path, content, False)
+    elif cmd == "edit_failed":
+        edit_failed(path, msg.get("msg", "edit failed"))
 
 
 def poll_files():
@@ -201,7 +250,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def host_ok(self):
         # Blocks DNS rebinding: only accept requests addressed to our own loopback address.
-        if self.headers.get("Host") == f"127.0.0.1:{self.server.server_address[1]}":
+        # POSTs must also come from our own page (browsers always send Origin on POST), so other
+        # sites can't write files or run xdg-open through us.
+        me = f"127.0.0.1:{self.server.server_address[1]}"
+        if self.headers.get("Host") == me and (self.command != "POST" or self.headers.get("Origin") == "http://" + me):
             return True
         self.send_error(403)
         return False
@@ -288,6 +340,8 @@ class Handler(BaseHTTPRequestHandler):
                 if msg.get("path") in tabs:
                     active = msg["path"]
                     broadcast(state_msg())
+        elif path == "/api/edit":
+            edit(msg)
         elif path == "/api/close":
             close_tab(msg.get("path"))
         elif path == "/api/open":

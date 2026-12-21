@@ -44,13 +44,38 @@
   .diagram.error pre { text-align: left; color: #cf222e; background: #ffebe9; }
   .puml-file { padding: 24px; text-align: center; }
   .task-list-item { list-style: none; }
-  .task-list-item input { margin: 0 .3em .25em -1.4em; vertical-align: middle; }
+  .task-list-item input { margin: 0 .3em .25em -1.4em; vertical-align: middle; cursor: pointer; }
+  /* Copy to clipboard: a button on code blocks, click on inline code. */
+  .code-wrap { position: relative; }
+  .code-wrap .copy { all: unset; position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center;
+                     border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; color: #57606a; cursor: pointer; opacity: 0; transition: opacity .15s; }
+  .code-wrap:hover .copy, .code-wrap .copy:focus-visible { opacity: 1; }
+  .code-wrap .copy:hover { background: #eaeef2; color: #1f2328; }
+  .code-wrap .copy svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .code-wrap .copy.done { opacity: 1; color: #1a7f37; border-color: #1a7f37; }
+  .markdown-body :not(pre) > code.copyable { cursor: pointer; position: relative; }
+  .markdown-body :not(pre) > code.copyable:hover { background: rgba(9,105,218,.14); }
+  .markdown-body :not(pre) > code.copyable:hover::after {
+    content: ""; position: absolute; top: -9px; right: -9px; width: 14px; height: 14px; border-radius: 4px; pointer-events: none;
+    background: #fff center / 10px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2357606a' stroke-width='1.6' stroke-linejoin='round'%3E%3Crect x='5' y='5' width='9' height='9' rx='1.5'/%3E%3Cpath d='M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5'/%3E%3C/svg%3E");
+    border: 1px solid #d0d7de; box-shadow: 0 1px 2px rgba(31,35,40,.12); }
+  .markdown-body :not(pre) > code.copyable.done { background: rgba(26,127,55,.18); }
+  .md-editor textarea { display: block; box-sizing: border-box; width: 100%; margin: 0 0 16px; padding: 8px 10px; resize: none; overflow: hidden;
+                        font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #1f2328; background: #f6f8fa;
+                        border: 1px solid #0969da; border-radius: 6px; outline: none; box-shadow: 0 0 0 3px rgba(9,105,218,.15); }
+  li > .md-editor textarea { margin: 4px 0; }
+  .md-editor .hint { margin: -12px 0 12px; font-size: 11px; color: #57606a; }
+  li > .md-editor .hint { margin: 0 0 4px; }
+  #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; max-width: 80vw; padding: 8px 14px;
+           background: #1f2328; color: #fff; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #toast.show { opacity: .95; }
 </style>
 </head>
 <body>
 <div id="tabs"></div>
 <div id="docs"></div>
 <div id="modal"><div class="dg-tools"></div><div class="dg-view"></div></div>
+<div id="toast"></div>
 <script>
 "use strict";
 const md = window.markdownit({
@@ -67,12 +92,14 @@ mermaid.initialize({ startOnLoad: false, theme: "default", securityLevel: "stric
 const DIAGRAMS = { mermaid: "mermaid", plantuml: "plantuml", puml: "plantuml", uml: "plantuml" };
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+const srcAttrs = (tok) => (tok.map ? ` data-line="${tok.map[0]}" data-end="${tok.map[1]}"` : "");
+
 // Diagram fences become placeholders; the source travels in a data attribute.
 const defaultFence = md.renderer.rules.fence;
 md.renderer.rules.fence = (tokens, idx, opts, env, self) => {
   const tok = tokens[idx];
   const kind = DIAGRAMS[tok.info.trim().split(/\s+/)[0].toLowerCase()];
-  if (kind) return `<div class="diagram" data-kind="${kind}" data-src="${esc(tok.content)}"></div>`;
+  if (kind) return `<div class="diagram" data-kind="${kind}" data-src="${esc(tok.content)}"${srcAttrs(tok)}></div>`;
   return defaultFence(tokens, idx, opts, env, self);
 };
 
@@ -92,9 +119,33 @@ md.renderer.rules.image = (tokens, idx, opts, env, self) => {
   return defaultImage(tokens, idx, opts, env, self);
 };
 
-// GitHub-style task lists.
-const taskify = (html) => html.replace(/<li>(\s*<p>)?\[([ xX])\]\s/g, (_, p, c) =>
-  `<li class="task-list-item">${p || ""}<input type="checkbox" disabled${c === " " ? "" : " checked"}> `);
+// Editable blocks carry their source line range [data-line, data-end) (0-based, end exclusive).
+// A list item's range stops before its nested lists, which are blocks of their own.
+// "[ ] " / "[x] " at the start of a list item becomes a checkbox (GitHub-style task list).
+const BLOCKS = new Set(["paragraph_open", "heading_open", "blockquote_open", "list_item_open", "table_open", "fence", "code_block", "hr"]);
+const TASK = /^\[([ xX])\](\s|$)/;
+md.core.ruler.push("source_lines", (state) => {
+  const toks = state.tokens;
+  toks.forEach((tok, i) => {
+    if (!tok.map || !BLOCKS.has(tok.type)) return;
+    let [start, end] = tok.map;
+    if (tok.type === "list_item_open") {
+      const p = toks[i + 1], inl = toks[i + 2];
+      if (p && p.type === "paragraph_open" && p.map) end = p.map[1];
+      const first = inl && inl.type === "inline" && inl.children && inl.children[0];
+      const m = first && first.type === "text" && TASK.exec(first.content);
+      if (m) {
+        tok.attrJoin("class", "task-list-item");
+        first.content = first.content.slice(m[0].length);
+        const box = new state.Token("html_inline", "", 0);
+        box.content = `<input type="checkbox" class="task"${m[1] === " " ? "" : " checked"}> `;
+        inl.children.unshift(box);
+      }
+    }
+    tok.attrSet("data-line", String(start));
+    tok.attrSet("data-end", String(end));
+  });
+});
 
 const tabs = new Map(); // path -> {data, tabEl, docEl, bodyEl}
 let order = [], active = null;
@@ -253,6 +304,7 @@ function mountDiagram(el, html, t, i) {
 }
 
 function render(t) {
+  if (t.editing) return; // re-rendered when the editor closes
   const { data, bodyEl } = t;
   const dir = data.path.replace(/\/[^/]*$/, "");
   // Keep the old diagrams on screen (dimmed) while new ones render, so typing doesn't make the page jump.
@@ -261,7 +313,7 @@ function render(t) {
   if (data.kind === "plantuml") {
     bodyEl.innerHTML = `<div class="diagram puml-file" data-kind="plantuml" data-src="${esc(data.content)}"></div>`;
   } else {
-    bodyEl.innerHTML = taskify(md.render(data.content, { dir }));
+    bodyEl.innerHTML = md.render(data.content, { dir });
   }
   bodyEl.querySelectorAll(".diagram").forEach(async (el, i) => {
     const kind = el.dataset.kind, src = el.dataset.src;
@@ -273,6 +325,18 @@ function render(t) {
     el.classList.remove("stale");
     el.classList.toggle("error", !res.ok && res.svg.startsWith("<pre"));
     mountDiagram(el, res.svg, t, i);
+  });
+  bodyEl.querySelectorAll("pre").forEach((pre) => {
+    if (pre.closest(".diagram")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "code-wrap";
+    pre.before(wrap);
+    wrap.append(pre);
+    wrap.insertAdjacentHTML("beforeend", `<button class="copy" title="Copy">${COPY_ICON}</button>`);
+  });
+  // Inline code copies on click, except inside links (those navigate).
+  bodyEl.querySelectorAll(":not(pre) > code").forEach((c) => {
+    if (!c.closest("a")) { c.classList.add("copyable"); c.title = "Click to copy"; }
   });
   bodyEl.querySelectorAll("a[href]").forEach((a) => {
     const href = a.getAttribute("href");
@@ -300,7 +364,7 @@ function upsertTab(data) {
     t = { tabEl, docEl, bodyEl };
     tabs.set(data.path, t);
   }
-  t.data = data;
+  t.data = t.confirmed = data;
   t.tabEl.classList.toggle("detached", !data.attached);
   t.tabEl.title = data.path + (data.attached ? "" : " (following file on disk)");
   render(t);
@@ -327,7 +391,129 @@ function applyState(s) {
   if (at) at.tabEl.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
+const COPY_ICON = `<svg viewBox="0 0 16 16"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>`;
+const CHECK_ICON = `<svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg>`;
+
+async function copyText(text, el, restore) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    return toast("Copy failed: " + (e.message || e));
+  }
+  el.classList.add("done");
+  clearTimeout(el._copyTimer);
+  el._copyTimer = setTimeout(() => { el.classList.remove("done"); restore && restore(); }, 1200);
+}
+
+docsEl.addEventListener("click", (e) => {
+  const btn = e.target.closest(".code-wrap .copy");
+  if (btn) {
+    const text = btn.parentElement.querySelector("pre").textContent.replace(/\n$/, "");
+    btn.innerHTML = CHECK_ICON;
+    return copyText(text, btn, () => (btn.innerHTML = COPY_ICON));
+  }
+  const code = e.target.closest("code.copyable");
+  if (code && !window.getSelection().toString()) {
+    copyText(code.textContent, code);
+    toast("Copied " + (code.textContent.length > 40 ? code.textContent.slice(0, 40) + "…" : code.textContent), 1500);
+  }
+});
+
 const post = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body) });
+
+// ---- Editing: checkboxes and block source, written back to the nvim buffer (or the file) ----
+const toastEl = document.getElementById("toast");
+let toastTimer;
+function toast(text, ms = 4000) {
+  toastEl.textContent = text;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
+}
+
+// Replace source lines `old` at `start` with `neu`. Renders the result right away; the server
+// confirms with a tab update, or answers with a toast plus the real content.
+function commit(t, start, old, neu) {
+  if (old.join("\n") !== neu.join("\n")) {
+    const lines = t.data.content.split("\n");
+    if (lines.slice(start, start + old.length).join("\n") === old.join("\n")) {
+      lines.splice(start, old.length, ...neu);
+      t.data = { ...t.data, content: lines.join("\n") };
+    }
+    post("/api/edit", { path: t.data.path, start, old, new: neu }).then(
+      (r) => r.ok || Promise.reject(new Error(r.status === 404 ? "preview server is outdated, restart nvim" : "HTTP " + r.status)),
+    ).catch((e) => {
+      toast("Edit not saved: " + e.message);
+      t.data = t.confirmed; // drop the optimistic render
+      render(t);
+    });
+  }
+  render(t);
+}
+
+const TASK_SRC = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[)[ xX](\])/;
+docsEl.addEventListener("change", (e) => {
+  const li = e.target.matches("input.task") && e.target.closest("li[data-line]");
+  const t = tabs.get(active);
+  if (!li || !t) return;
+  const n = +li.dataset.line, line = t.data.content.split("\n")[n];
+  if (line === undefined || !TASK_SRC.test(line)) { toast("Can't find this checkbox in the source"); return render(t); }
+  commit(t, n, [line], [line.replace(TASK_SRC, `$1${e.target.checked ? "x" : " "}$2`)]);
+});
+
+// Double-click a block to edit its markdown source in place.
+docsEl.addEventListener("dblclick", (e) => {
+  if (e.target.closest(".dg-tools, .md-editor, .copy, input, a")) return;
+  const el = e.target.closest("[data-line]");
+  const t = tabs.get(active);
+  if (!el || !t || t.editing || t.data.kind !== "markdown") return;
+  window.getSelection().removeAllRanges();
+  openEditor(t, el);
+});
+
+function openEditor(t, el) {
+  const start = +el.dataset.line, end = +el.dataset.end;
+  const old = t.data.content.split("\n").slice(start, end);
+  const box = document.createElement("div");
+  box.className = "md-editor";
+  box.innerHTML = `<textarea spellcheck="false"></textarea><div class="hint">Ctrl+Enter or click outside saves · Esc cancels</div>`;
+  const ta = box.querySelector("textarea");
+  ta.value = old.join("\n");
+  if (el.tagName === "LI") {
+    // Keep nested lists visible; hide only the item's own content.
+    const own = document.createElement("span");
+    own.style.display = "none";
+    while (el.firstChild && !/^(UL|OL)$/.test(el.firstChild.nodeName)) own.append(el.firstChild);
+    el.prepend(box, own);
+  } else {
+    el.style.display = "none";
+    el.before(box);
+  }
+  t.editing = true;
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    t.editing = false;
+    if (save) commit(t, start, old, ta.value.split("\n"));
+    else render(t);
+  };
+  const size = () => { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + 2 + "px"; };
+  ta.addEventListener("input", size);
+  ta.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); finish(false); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key === "s")) { e.preventDefault(); finish(true); }
+    else if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end");
+      size();
+    }
+  });
+  ta.addEventListener("blur", () => finish(true));
+  size();
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
 const activate = (path) => post("/api/activate", { path });
 const closeTab = (path) => post("/api/close", { path });
 
@@ -341,7 +527,7 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest("textarea")) return;
   if (modal) {
     const v = modal.viewer, view = modalView;
     if (e.key === "Escape" || e.key === "q") closeModal();
@@ -372,6 +558,7 @@ es.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);
   if (msg.type === "tab") upsertTab(msg.tab);
   else if (msg.type === "state") applyState(msg);
+  else if (msg.type === "toast") toast(msg.text);
   else if (msg.type === "quit") { es.close(); window.close(); }
 };
 </script>
