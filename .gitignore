@@ -6,3 +6,6 @@ icons/hicolor/**
 !icons/hicolor/*/
 !icons/hicolor/*/*/
 !icons/hicolor/*/*/org.arkady.*
+
+# Machine-only Hyprland settings (hypr/hyprland.lua loads it if present)
+hypr/local.lua
