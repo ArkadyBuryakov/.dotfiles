@@ -21,6 +21,13 @@ ShellRoot {
         SidebarBackdrop {}
     }
 
+    // Bluetooth pairing prompt (BluetoothAgent.qml runs the pairing agent)
+    LazyLoader {
+        active: BluetoothAgent.request !== null
+
+        BluetoothPairing {}
+    }
+
     // Notification center, docked into the sidebar while open
     LazyLoader {
         active: Notifications.shown
