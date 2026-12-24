@@ -2,7 +2,7 @@
 
 gui:
   returnImmediately: true
-  # Square frames, like the rofi/mako/quickshell surfaces
+  # Square frames, like the rofi/quickshell surfaces
   border: single
   # Same theme as lazygit/config.yml; colours from the kitty palette
   # (kitty/themes/Neutron_custom.conf)

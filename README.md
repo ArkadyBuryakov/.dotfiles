@@ -11,9 +11,8 @@
   - hyprlock - lock screen
   - hypridle - idle manager
 - kitty - terminal emulator
-- quickshell - status bar
+- quickshell - status bar, notification daemon and center
 - rofi - application launcher
-- mako - notification daemon
 - nmtui - network manager
 - bluetuith - bluetooth manager
 - btop - process manager

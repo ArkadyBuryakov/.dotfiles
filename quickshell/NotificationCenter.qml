@@ -91,7 +91,9 @@ FloatingWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: Notifications.items.length > 0
-            model: Notifications.items
+            model: ScriptModel {
+                values: Notifications.items
+            }
             spacing: 4
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -109,7 +111,7 @@ FloatingWindow {
                 color: hover.hovered ? Theme.surface : Theme.popupBg
                 border.width: Theme.borderWidth
                 // On screen still, or urgent: in the colours of the popup
-                border.color: modelData.urgency === "critical" ? Theme.alert : modelData.live ? Theme.accent : Theme.grey
+                border.color: modelData.critical ? Theme.alert : modelData.popup ? Theme.accent : Theme.grey
 
                 HoverHandler {
                     id: hover
@@ -123,7 +125,7 @@ FloatingWindow {
                         if (event.button === Qt.MiddleButton)
                             Notifications.dismiss(card.modelData);
                         else
-                            Notifications.invoke(card.modelData);
+                            Notifications.activate(card.modelData);
                     }
                 }
 
@@ -153,7 +155,7 @@ FloatingWindow {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: card.modelData.app_name || card.modelData.desktop_entry || ""
+                            text: card.modelData.appName || card.modelData.desktopEntry
                             color: Theme.dim
                             font.pixelSize: Theme.fontSize - 2
                             elide: Text.ElideRight

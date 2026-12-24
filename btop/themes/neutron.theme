@@ -1,6 +1,6 @@
 # btop theme following the rest of the rice: the kitty palette
 # (kitty/themes/Neutron_custom.conf) and the flat, accent-on-dark look of the
-# rofi/mako/quickshell surfaces.
+# rofi/quickshell surfaces.
 #
 # Load figures run accent -> yellow -> red, like the gauges in the bar.
 

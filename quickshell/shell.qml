@@ -28,6 +28,20 @@ ShellRoot {
         BluetoothPairing {}
     }
 
+    // Notifications as they come in
+    LazyLoader {
+        active: Notifications.popups.length > 0
+
+        NotificationPopups {}
+    }
+
+    // System messages: volume, VPN, switches
+    LazyLoader {
+        active: Notifications.osdShown
+
+        Osd {}
+    }
+
     // Notification center, docked into the sidebar while open
     LazyLoader {
         active: Notifications.shown

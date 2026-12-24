@@ -408,7 +408,7 @@ dismiss_notifications() {
     local json="$1"
     local nid
     while IFS= read -r nid; do
-        [[ -n "$nid" ]] && makoctl dismiss -n "$nid" 2>/dev/null || true
+        [[ -n "$nid" ]] && qs ipc call notifications dismiss "$nid" &>/dev/null || true
     done < <(extract_notification_ids "$json")
 }
 

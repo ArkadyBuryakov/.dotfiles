@@ -102,7 +102,7 @@ hl.window_rule({ match = { class = "(org.telegram.desktop)", title = "(Media vie
 -- stretched and renders broken. Its other windows have different titles.
 -- Placed under the tray, top right.
 -- No stay_focused: Qt5's D-Bus tray treats ANY notification's ActionInvoked as
--- a click on its own message, so clicking a mako notification pops this open.
+-- a click on its own message, so clicking a notification pops this open.
 -- Letting it close on focus loss keeps those accidental opens harmless.
 hl.window_rule({
 	name = "MEGAsync tray popup",

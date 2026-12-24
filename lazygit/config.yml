@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/jesseduffield/lazygit/master/schema/config.json
 
 gui:
-  # Square frames, like the rofi/mako/quickshell surfaces
+  # Square frames, like the rofi/quickshell surfaces
   border: single
   # Colours from the kitty palette (kitty/themes/Neutron_custom.conf)
   theme:

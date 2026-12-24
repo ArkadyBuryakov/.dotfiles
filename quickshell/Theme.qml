@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell
 
 // Colours follow the rest of the rice: the kitty palette
-// (kitty/themes/Neutron_custom.conf) and the rofi/mako window style - flat
+// (kitty/themes/Neutron_custom.conf) and the rofi window style - flat
 // dark surface, 2px accent border, no rounding.
 Singleton {
     readonly property string font: "JetBrainsMono Nerd Font"

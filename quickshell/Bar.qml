@@ -50,10 +50,10 @@ PanelWindow {
         anchors.right: parent.right
 
         Module {
-            text: Polls.dnd.text
-            tooltip: Polls.dnd.tooltip
-            color: Polls.dnd.cls === "active" ? Theme.alert : Theme.fg
-            onClicked: Quickshell.execDetached(["sh", "-c", "~/.config/hypr/scripts/toggle_dnd.sh"])
+            text: Notifications.dnd ? "\u{F009B}" : ""
+            tooltip: "Do not disturb: ON"
+            color: Theme.alert
+            onClicked: Notifications.toggleDnd()
         }
         // Module {
         //     text: Polls.clamav.text

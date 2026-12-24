@@ -4,7 +4,9 @@
 # os window, select its tab and activate the kitty window running the agent.
 #
 # Usage: focus.sh [--no-warp] <kitty_pid> <kitty_window_id> [hypr_address]
+#        focus.sh [--no-warp] --window <hypr_address>
 #
+# --window only goes to a Hyprland window, of any app (quickshell/scripts/notification-click.sh).
 # --no-warp leaves the cursor where it is (a click in the panel) instead of
 # moving it to the agent's window.
 
@@ -16,12 +18,19 @@ fi
 
 if [ "$#" -lt 2 ]; then
   echo "Usage: $0 [--no-warp] <kitty_pid> <kitty_window_id> [hypr_address]"
+  echo "       $0 [--no-warp] --window <hypr_address>"
   exit 1
 fi
 
-kitty_pid="$1"
-win_id="$2"
-hypr_address="$3"
+if [ "$1" = "--window" ]; then
+  kitty_pid=
+  win_id=
+  hypr_address="$2"
+else
+  kitty_pid="$1"
+  win_id="$2"
+  hypr_address="$3"
+fi
 
 if $no_warp; then
   # Only for this jump: the cursor still follows focus everywhere else. Kept
@@ -49,6 +58,8 @@ if [ -n "$hypr_address" ]; then
   fi
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$hypr_address\" })" >/dev/null
 fi
+
+[ -n "$kitty_pid" ] || exit 0
 
 # Focus the exact kitty window: selects tab + window and activates the os
 # window; focus_on_activate makes hyprland follow if the address above was

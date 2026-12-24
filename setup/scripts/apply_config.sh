@@ -5,7 +5,7 @@ DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CONFIG_DIR="$HOME/.config"
 
 # Symlink config directories
-CONFIG_DIRS=(hypr hyprpolkitagent kitty mako nvim quickshell rofi swappy yazi lazygit lazydocker workforest vm)
+CONFIG_DIRS=(hypr hyprpolkitagent kitty nvim quickshell rofi swappy yazi lazygit lazydocker workforest vm)
 
 for dir in "${CONFIG_DIRS[@]}"; do
   rm -rf "$CONFIG_DIR/$dir"
@@ -48,20 +48,6 @@ else
   printf 'k9s:\n  ui:\n    skin: neutron\n' >"$K9S_CONF"
 fi
 echo "==> Selected k9s skin neutron"
-
-# systemd user drop-ins. These override packaged units without touching
-# /usr/lib, which is how the notification daemons are kept apart: see
-# systemd/user/mako.service.d/hyprland-only.conf.
-SYSTEMD_USER_DIR="$HOME/.config/systemd/user"
-mkdir -p "$SYSTEMD_USER_DIR"
-for dropin in "$DOTFILES/systemd/user/"*.d; do
-  name="$(basename "$dropin")"
-  rm -rf "$SYSTEMD_USER_DIR/$name"
-  ln -sfn "${dropin%/}" "$SYSTEMD_USER_DIR/$name"
-  echo "==> Linked $SYSTEMD_USER_DIR/$name"
-done
-systemctl --user daemon-reload
-echo "==> Reloaded systemd user units"
 
 # Symlink home dotfiles
 for file in "$DOTFILES/home/".*; do

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Toggle Do Not Disturb
-Exec=sh -c "\\$HOME/.config/hypr/scripts/toggle_dnd.sh"
+Exec=qs ipc call notifications toggleDnd
 Categories=System;
 Icon=notifications-disabled-symbolic
 OnlyShowIn=Hyprland;

@@ -13,10 +13,7 @@ hl.on("hyprland.start", function()
 	-- Wallpapers manager
 	hl.exec_cmd("hyprpaper")
 
-	-- Notification daemon
-	hl.exec_cmd("mako")
-
-	-- System bar
+	-- System bar and notification daemon
 	hl.exec_cmd("qs")
 
 	-- Authentication Agent

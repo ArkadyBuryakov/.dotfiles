@@ -1,6 +1,6 @@
 # k9s skin following the rest of the rice: the kitty palette
 # (kitty/themes/Neutron_custom.conf) and the flat, accent-on-dark look of the
-# rofi/mako/quickshell surfaces.
+# rofi/quickshell surfaces.
 
 foreground: &foreground "#E6E8EE"
 # The terminal's own background, which is the palette's #1B1D22 in kitty

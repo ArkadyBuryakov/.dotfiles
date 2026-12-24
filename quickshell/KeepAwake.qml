@@ -14,7 +14,7 @@ Singleton {
 
     property bool enabled: false
 
-    onEnabledChanged: Quickshell.execDetached(["notify-send", "-c", "system", enabled ? "\u{F0176}  Keep awake: ON" : "\u{F04B2}  Keep awake: OFF"])
+    onEnabledChanged: Notifications.message(enabled ? "\u{F0176}  Keep awake: ON" : "\u{F04B2}  Keep awake: OFF")
 
     IpcHandler {
         target: "keepawake"
