@@ -49,6 +49,13 @@ else
 fi
 echo "==> Selected k9s skin neutron"
 
+# mako is no longer used (quickshell/Notifications.qml), but where it is still
+# installed D-Bus starts it for the first notification, under Plasma as well,
+# and it takes the name from plasmashell or Quickshell. Keep it from starting.
+rm -rf "$CONFIG_DIR/systemd/user/mako.service.d"
+systemctl --user mask mako.service
+echo "==> Masked mako.service"
+
 # Symlink home dotfiles
 for file in "$DOTFILES/home/".*; do
   name="$(basename "$file")"
