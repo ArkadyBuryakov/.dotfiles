@@ -48,6 +48,12 @@ local function open_window()
   })
 end
 
+local function focus_window()
+  if browser then
+    vim.fn.jobstart({ dir .. "/focus.sh", tostring(vim.fn.jobpid(browser)) })
+  end
+end
+
 local function detach(buf)
   local path = attached[buf]
   if not path then
@@ -214,12 +220,16 @@ local function start_server()
   })
 end
 
---- Preview a file (adds/focuses its tab, opens the window if needed). A loaded buffer
---- for it is previewed live; otherwise the tab follows the file on disk.
+--- Preview a file: adds/focuses its tab and switches to the window, opening it if needed.
+--- A loaded buffer for it is previewed live; otherwise the tab follows the file on disk.
 function M.open_path(path)
   path = vim.fn.fnamemodify(path, ":p")
   start_server()
-  open_window()
+  if browser then
+    focus_window()
+  else
+    open_window() -- a new window gets the focus by itself
+  end
   previewed[path] = true
   local buf = vim.fn.bufnr(path)
   if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
