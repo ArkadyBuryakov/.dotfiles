@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#
+# Run a program with the environment of the current directory's .envrc:
+#   with-direnv <command> [args...]
+#
+# For what kitty starts without a shell (kitty/launch_wrapper.py); in shells the
+# direnv hook of ~/.zshrc does this. Unlike `direnv exec`, an .envrc
+# that is not allowed yet, or broken, does not keep the program from starting.
+
+if command -v direnv >/dev/null; then
+  eval "$(direnv export bash)"
+fi
+exec "$@"
