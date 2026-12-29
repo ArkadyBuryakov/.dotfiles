@@ -9,3 +9,5 @@ icons/hicolor/**
 
 # Machine-only Hyprland settings (hypr/hyprland.lua loads it if present)
 hypr/local.lua
+
+__pycache__/

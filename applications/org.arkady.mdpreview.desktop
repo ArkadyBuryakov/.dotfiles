@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Markdown Preview
+Comment=Read the markdown and PlantUML files of a project
+Exec=mdpreview %f
+Icon=org.arkady.mdpreview
+Categories=Utility;Viewer;
+Keywords=markdown;md;plantuml;mermaid;docs;
+Version=1.0
+Type=Application
+Terminal=false

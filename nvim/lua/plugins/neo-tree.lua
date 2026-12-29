@@ -49,7 +49,7 @@ return {
             local path = node:get_id()
             local ext = path:match("%.([^./]+)$")
             ext = ext and ext:lower()
-            -- Markdown/PlantUML go to this session's preview window (lua/mdpreview)
+            -- Markdown/PlantUML go to the project's preview window (lua/mdpreview)
             if node.type == "file" and vim.tbl_contains({ "md", "markdown", "puml", "plantuml", "pu", "iuml", "wsd" }, ext) then
               require("mdpreview").open_path(path)
             -- If the file has an *drawio extension, open the file in the drawio desktop app

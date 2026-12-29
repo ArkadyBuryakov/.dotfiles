@@ -11,8 +11,8 @@
 <style>
   html, body { margin: 0; height: 100%; background: #fff; }
   body { display: flex; flex-direction: column; font: 13px system-ui, sans-serif; }
-  #tabs { display: flex; gap: 2px; padding: 4px 4px 0; background: #eaeef2; border-bottom: 1px solid #d0d7de; overflow-x: auto; flex: none; }
-  #tabs:empty::after { content: "No files. Preview one from nvim."; padding: 6px; color: #57606a; }
+  #tabs { display: flex; gap: 2px; padding: 4px 4px 0; background: #eaeef2; border-bottom: 1px solid #d0d7de; overflow: auto hidden; flex: none; }
+  #tabs:empty::after { content: "No files open. Space e toggles the file tree."; padding: 6px; color: #57606a; }
   .tab { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 10px; border: 1px solid transparent; border-bottom: 0;
          border-radius: 6px 6px 0 0; cursor: pointer; white-space: nowrap; color: #57606a; user-select: none; }
   .tab:hover { background: #f6f8fa; }
@@ -20,7 +20,61 @@
   .tab.detached .name { font-style: italic; }
   .tab .x { border-radius: 4px; padding: 0 4px; line-height: 16px; }
   .tab .x:hover { background: #d0d7de; }
-  #docs { flex: 1; position: relative; }
+  #main { flex: 1; display: flex; min-height: 0; }
+  #docs { flex: 1; position: relative; min-width: 0; }
+  #tree { flex: none; width: 260px; display: none; flex-direction: column; background: #f6f8fa; outline: none; user-select: none; }
+  #tree.open { display: flex; }
+  #tree .head { display: flex; gap: 6px; padding: 8px 10px 6px; color: #57606a; font-weight: 600; white-space: nowrap; }
+  #tree .head span { overflow: hidden; text-overflow: ellipsis; }
+  #tree .rows { flex: 1; overflow: auto; padding-bottom: 8px; }
+  #tree .note { padding: 6px 10px; color: #57606a; }
+  #tree input { display: none; margin: 0 8px 6px; }
+  #tree.filtering input { display: block; }
+  #grip { flex: none; width: 5px; margin-right: -4px; z-index: 3; border-left: 1px solid #d0d7de; cursor: col-resize; display: none; }
+  #tree.open + #grip { display: block; }
+  .row { display: flex; align-items: center; gap: 5px; padding: 3px 10px; cursor: pointer; white-space: nowrap; color: #1f2328; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; }
+  .row:hover { background: #eaeef2; }
+  .row .chev { flex: none; width: 12px; color: #57606a; text-align: center; }
+  .row.active { font-weight: 600; color: #0969da; }
+  #tree .row.cursor { background: #eaeef2; }
+  #tree:focus-within .row.cursor { background: #ddf4ff; box-shadow: inset 2px 0 #0969da; }
+  .field { box-sizing: border-box; padding: 5px 8px; font: inherit; color: #1f2328; background: #fff; border: 1px solid #d0d7de; border-radius: 6px; outline: none; }
+  .field:focus { border-color: #0969da; }
+  #picker { position: fixed; inset: 0; z-index: 9; display: none; background: #f6f8fa; }
+  #picker.open { display: grid; place-items: center; }
+  #picker .box { box-sizing: border-box; width: min(720px, 100vw - 32px); height: min(680px, 100vh - 32px); display: flex; flex-direction: column;
+                 overflow: hidden; background: #fff; border: 1px solid #d0d7de; border-radius: 12px; box-shadow: 0 8px 24px rgba(31,35,40,.1); }
+  #picker .bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; }
+  #picker .bar + .bar { padding-bottom: 12px; border-bottom: 1px solid #d8dee4; }
+  #picker .where { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #1f2328; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #picker button { flex: none; box-sizing: border-box; height: 30px; padding: 0 12px; font: inherit; font-weight: 500; color: #1f2328; background: #f6f8fa;
+                   border: 1px solid #d0d7de; border-radius: 6px; cursor: pointer; }
+  #picker button:hover { background: #eaeef2; }
+  #picker button:disabled { opacity: .4; cursor: default; }
+  #picker .up { width: 30px; padding: 0; }
+  #picker .field { flex: 1; height: 34px; padding: 0 10px; }
+  #picker .rows { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 8px; }
+  #picker .sect { padding: 12px 8px 6px; font-size: 12px; font-weight: 600; color: #57606a; }
+  #picker .row { box-sizing: border-box; height: 36px; gap: 8px; padding: 0 5px 0 4px; border-radius: 6px; user-select: none; }
+  #picker .row:hover { background: #f3f5f7; }
+  #picker .row.cursor { background: #ddf4ff; box-shadow: inset 0 0 0 1px #54aeff; }
+  #picker .row .twist { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 4px; color: #57606a; }
+  #picker .row .twist.can:hover { background: rgba(31,35,40,.1); color: #1f2328; }
+  #picker .row svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  #picker .row .twist svg { width: 12px; height: 12px; stroke-width: 2; transition: transform .1s; }
+  #picker .row .twist.on svg { transform: rotate(90deg); }
+  #picker .row .icon { color: #57606a; }
+  #picker .row .icon.repo { color: #0969da; }
+  #picker .row .name { flex: 0 1 auto; }
+  #picker .row .label { flex: 1 1 0; min-width: 0; font-size: 12px; color: #6e7781; overflow: hidden; text-overflow: ellipsis; }
+  #picker .row button { height: 26px; visibility: hidden; }
+  #picker .row:hover button { visibility: visible; background: #fff; }
+  #picker .row.cursor button { visibility: visible; color: #fff; background: #0969da; border-color: #0969da; }
+  #picker .row.cursor button:hover { background: #0550ae; }
+  #picker .row .forget, #picker .row:hover .forget, #picker .row.cursor .forget { width: 26px; padding: 0; font-size: 16px; line-height: 1; color: #57606a; background: none; border-color: transparent; }
+  #picker .row .forget:hover, #picker .row.cursor .forget:hover { color: #cf222e; background: #ffebe9; }
+  #picker .hint { flex: none; padding: 9px 16px; font-size: 12px; color: #57606a; background: #f6f8fa; border-top: 1px solid #d8dee4; }
   .doc { position: absolute; inset: 0; overflow-y: auto; display: none; }
   .doc.active { display: block; }
   .markdown-body { max-width: 980px; margin: 0 auto; padding: 32px 45px 64px; box-sizing: border-box; }
@@ -73,7 +127,25 @@
 </head>
 <body>
 <div id="tabs"></div>
-<div id="docs"></div>
+<div id="main">
+  <div id="tree" tabindex="-1">
+    <div class="head"><span></span></div>
+    <input class="field" spellcheck="false" placeholder="Filter">
+    <div class="rows"></div>
+  </div>
+  <div id="grip"></div>
+  <div id="docs"></div>
+</div>
+<div id="picker"><div class="box">
+  <div class="bar">
+    <button class="up" title="Parent directory (Backspace)">↑</button>
+    <div class="where"></div>
+    <button class="here" title="Ctrl+Enter">Open this directory</button>
+  </div>
+  <div class="bar"><input class="field" spellcheck="false" placeholder="Search all subdirectories and markdown files, or type a path"></div>
+  <div class="rows"></div>
+  <div class="hint">Enter opens, Tab unfolds, Backspace goes up</div>
+</div></div>
 <div id="modal"><div class="dg-tools"></div><div class="dg-view"></div></div>
 <div id="toast"></div>
 <script>
@@ -389,6 +461,8 @@ function applyState(s) {
   document.title = name + s.title;
   const at = tabs.get(active);
   if (at) at.tabEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+  tree.onState(s);
+  picker.onState(s);
 }
 
 const COPY_ICON = `<svg viewBox="0 0 16 16"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg>`;
@@ -421,7 +495,7 @@ docsEl.addEventListener("click", (e) => {
 
 const post = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body) });
 
-// ---- Editing: checkboxes and block source, written back to the nvim buffer (or the file) ----
+// ---- Editing: checkboxes and block source, written back to the editor's buffer (or the file) ----
 const toastEl = document.getElementById("toast");
 let toastTimer;
 function toast(text, ms = 4000) {
@@ -441,7 +515,7 @@ function commit(t, start, old, neu) {
       t.data = { ...t.data, content: lines.join("\n") };
     }
     post("/api/edit", { path: t.data.path, start, old, new: neu }).then(
-      (r) => r.ok || Promise.reject(new Error(r.status === 404 ? "preview server is outdated, restart nvim" : "HTTP " + r.status)),
+      (r) => r.ok || Promise.reject(new Error(r.status === 404 ? "preview server is outdated, reopen the window" : "HTTP " + r.status)),
     ).catch((e) => {
       toast("Edit not saved: " + e.message);
       t.data = t.confirmed; // drop the optimistic render
@@ -514,6 +588,387 @@ function openEditor(t, el) {
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
 }
+
+// ---- Lists shared by the file tree and the picker ----
+// Rows are {el, ...}; the cursor is an index into them.
+function setCursor(list, i) {
+  list.rows[list.cursor]?.el.classList.remove("cursor");
+  list.cursor = Math.max(0, Math.min(i, list.rows.length - 1));
+  const row = list.rows[list.cursor];
+  if (row) { row.el.classList.add("cursor"); row.el.scrollIntoView({ block: "nearest" }); }
+}
+const matches = (text, query) => query.toLowerCase().split(/\s+/).every((w) => text.toLowerCase().includes(w));
+
+// ---- File tree: every previewable file of the project (Space e) ----
+const tree = (() => {
+  const el = document.getElementById("tree"), rowsEl = el.querySelector(".rows"), input = el.querySelector("input");
+  const EXPAND_ALL = 40; // projects with no more files than this start expanded
+  const list = { rows: [], cursor: 0 };
+  const toggled = new Map(); // directory -> expanded, where it differs from the default
+  let root = null, files = null, truncated = false, seen = "", shownActive = null, timer, error = "";
+
+  const visible = () => el.classList.contains("open");
+  const expanded = (dir) => !!input.value || (toggled.get(dir) ?? files.length <= EXPAND_ALL);
+  const rel = (path) => (path && root && path.startsWith(root.replace(/\/$/, "") + "/") ? path.slice(root.replace(/\/$/, "").length + 1) : null);
+
+  function build() {
+    const top = { dirs: new Map(), files: [] };
+    for (const f of files) {
+      if (input.value && !matches(f, input.value)) continue;
+      const parts = f.split("/"), name = parts.pop();
+      let node = top;
+      for (const p of parts) {
+        if (!node.dirs.has(p)) node.dirs.set(p, { dirs: new Map(), files: [] });
+        node = node.dirs.get(p);
+      }
+      node.files.push(name);
+    }
+    return top;
+  }
+
+  // Keeps the cursor on the row it was on, or puts it on `want`.
+  function draw(want = list.rows[list.cursor]?.path) {
+    rowsEl.replaceChildren();
+    list.rows = [];
+    if (!files) { rowsEl.innerHTML = `<div class="note">${esc(error || "Searching…")}</div>`; return; }
+    const current = rel(active);
+    const add = (path, name, dir, depth, parent) => {
+      const row = document.createElement("div");
+      row.className = "row" + (path === current ? " active" : "");
+      row.style.paddingLeft = 8 + depth * 14 + "px";
+      row.title = path;
+      row.innerHTML = `<span class="chev">${dir ? (expanded(path) ? "▾" : "▸") : ""}</span><span class="name">${esc(name)}</span>`;
+      const i = list.rows.length;
+      row.onclick = () => { setCursor(list, i); enter(); };
+      list.rows.push({ el: row, path, dir, parent });
+      rowsEl.append(row);
+    };
+    const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    (function walk(node, prefix, depth) {
+      for (const name of [...node.dirs.keys()].sort(byName)) {
+        const path = prefix + name;
+        add(path, name, true, depth, prefix.slice(0, -1));
+        if (expanded(path)) walk(node.dirs.get(name), path + "/", depth + 1);
+      }
+      for (const name of node.files.sort(byName)) add(prefix + name, name, false, depth, prefix.slice(0, -1));
+    })(build(), "", 0);
+    if (!list.rows.length) rowsEl.innerHTML = `<div class="note">${input.value ? "No match" : "No markdown files here"}</div>`;
+    if (truncated) rowsEl.insertAdjacentHTML("beforeend", `<div class="note">Too many files; the list is incomplete</div>`);
+    const at = list.rows.findIndex((r) => r.path === want);
+    setCursor(list, at >= 0 ? at : list.cursor);
+  }
+
+  // Searches again while the tree is on screen, less often in projects where that is slow.
+  async function refresh() {
+    clearTimeout(timer);
+    if (!visible() || !root) return;
+    const t0 = performance.now();
+    try {
+      const r = await fetch("/api/tree");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const text = await r.text();
+      if (text !== seen) {
+        const first = !files;
+        seen = text;
+        ({ files, truncated } = JSON.parse(text));
+        if (first) reveal(); else draw();
+      }
+    } catch (e) {
+      error = "Cannot list files: " + e.message;
+      if (!files) draw();
+    }
+    clearTimeout(timer);
+    timer = setTimeout(refresh, document.hidden ? 60000 : Math.max(3000, 20 * (performance.now() - t0)));
+  }
+
+  function reveal() {
+    const path = rel(active);
+    if (path && files && files.includes(path)) {
+      const parts = path.split("/").slice(0, -1);
+      parts.forEach((_, i) => { const d = parts.slice(0, i + 1).join("/"); if (!expanded(d)) toggled.set(d, true); });
+      draw(path);
+    } else draw();
+  }
+
+  function show(on) {
+    el.classList.toggle("open", on);
+    sessionStorage.setItem("tree", on ? "1" : "0");
+    if (on) { reveal(); refresh(); el.focus(); }
+    else { clearTimeout(timer); document.activeElement.blur(); }
+  }
+
+  function toggleDir(row, on) { toggled.set(row.path, on); draw(row.path); }
+
+  function enter() {
+    const row = list.rows[list.cursor];
+    if (!row) return;
+    if (row.dir) { if (!input.value) toggleDir(row, !expanded(row.path)); return; }
+    document.activeElement.blur(); // on to the document
+    const target = root.replace(/\/$/, "") + "/" + row.path;
+    if (input.value) stopFilter();
+    post("/api/open", { target });
+  }
+
+  function stopFilter() {
+    const keep = list.rows[list.cursor]?.path;
+    input.value = "";
+    el.classList.remove("filtering");
+    draw(keep);
+  }
+
+  input.addEventListener("input", () => { draw(); setCursor(list, list.rows.findIndex((r) => !r.dir)); });
+  input.addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key] || (e.ctrlKey && { j: 1, k: -1 }[e.key]);
+    if (step) setCursor(list, list.cursor + step);
+    else if (e.key === "Enter") enter();
+    else if (e.key === "Escape") { stopFilter(); el.focus(); }
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  // Returns whether the key was for the tree.
+  function key(e) {
+    const row = list.rows[list.cursor];
+    if (e.key === "j" || e.key === "ArrowDown") setCursor(list, list.cursor + 1);
+    else if (e.key === "k" || e.key === "ArrowUp") setCursor(list, list.cursor - 1);
+    else if (e.key === "g") setCursor(list, 0);
+    else if (e.key === "G") setCursor(list, list.rows.length - 1);
+    else if (e.key === "Enter" || e.key === "o") enter();
+    else if (e.key === "l" || e.key === "ArrowRight") { if (row && !(row.dir && expanded(row.path))) enter(); }
+    else if (e.key === "h" || e.key === "ArrowLeft") {
+      if (row?.dir && expanded(row.path)) toggleDir(row, false);
+      else if (row?.parent) setCursor(list, list.rows.findIndex((r) => r.path === row.parent));
+    }
+    else if (e.key === "/") { el.classList.add("filtering"); input.focus(); }
+    else if (e.key === "R") refresh();
+    else if (e.key === "Escape") el.blur();
+    else return false;
+    return true;
+  }
+
+  const grip = document.getElementById("grip");
+  grip.onpointerdown = (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    grip.onpointermove = (m) => { el.style.width = Math.max(140, Math.min(m.clientX, innerWidth * 0.6)) + "px"; };
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = null; };
+  };
+  window.addEventListener("focus", refresh);
+
+  return {
+    key,
+    toggle: () => show(!visible()),
+    focus: () => { if (visible()) el.focus(); },
+    get focused() { return el.contains(document.activeElement); },
+    onState(s) {
+      if (!s.root) return;
+      if (root !== s.root) {
+        root = s.root;
+        const label = el.querySelector(".head span");
+        label.textContent = root.split("/").pop() || root;
+        label.title = root;
+        const stored = sessionStorage.getItem("tree");
+        shownActive = active;
+        if (stored ? stored === "1" : !active) show(true); // a project opened without a file starts with its tree
+      } else if (shownActive !== active) {
+        shownActive = active;
+        if (visible() && files) reveal();
+      }
+    },
+  };
+})();
+
+// ---- Picker: shown when the window was opened without a project ----
+const picker = (() => {
+  const el = document.getElementById("picker"), rowsEl = el.querySelector(".rows"), input = el.querySelector("input");
+  const list = { rows: [], cursor: 0 };
+  const KIND_ICON = {
+    folder: "M2 4.5v7A1.5 1.5 0 0 0 3.5 13h9a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 12.5 5H8L6.5 3h-3A1.5 1.5 0 0 0 2 4.5z",
+    repo: "M3 12.5v-9A1.5 1.5 0 0 1 4.5 2H13v12H4.5A1.5 1.5 0 0 1 3 12.5zm0 0A1.5 1.5 0 0 1 4.5 11H13M6 5h4",
+    file: "M4 2h5l3.5 3.5V14H4zM9 2v3.5h3.5M6 8.5h4M6 11h4",
+  };
+  const unfolded = new Map(); // row key -> entries of that directory
+  let data = null, home = null; // home: the directory it started in, where recent projects are listed
+  let found = null, timer, abort; // search results, for the query found.q
+  let moved = false; // the user chose a row or scrolled since these came
+  let enterWaits = false, pressed = 0;
+
+  async function browse(dir) {
+    const r = await fetch("/api/browse?dir=" + encodeURIComponent(dir));
+    if (!r.ok) return toast(`${dir}: ${await r.text()}`);
+    data = await r.json();
+    home ??= data.dir;
+    input.value = "";
+    found = null;
+    unfolded.clear();
+    draw();
+    fetch(`/api/search?dir=${encodeURIComponent(data.dir)}`); // starts collecting what a search will need
+  }
+
+  async function open(path) {
+    const r = await post("/api/pick", { path });
+    if (!r.ok) toast(`Cannot open ${path}: ${await r.text()}`);
+  }
+
+  // Keeps the row with key `want` selected and in place, if given; otherwise selects the first match.
+  function draw(want) {
+    const q = input.value.trim(), scroll = rowsEl.scrollTop;
+    el.querySelector(".where").textContent = data.label;
+    el.querySelector(".up").disabled = data.parent === data.dir;
+    rowsEl.replaceChildren();
+    list.rows = [];
+    const section = (title) => rowsEl.insertAdjacentHTML("beforeend", `<div class="sect">${title}</div>`);
+    const add = (e, key, depth) => {
+      const row = { ...e, key, el: document.createElement("div") };
+      row.el.className = "row";
+      row.el.title = e.path;
+      row.el.style.paddingLeft = 4 + depth * 20 + "px";
+      const kind = e.project ? "repo" : e.dir ? "folder" : "file";
+      row.el.innerHTML = `<span class="twist${e.dir ? " can" : ""}${unfolded.has(key) ? " on" : ""}">${e.dir ? `<svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg>` : ""}</span>` +
+        `<svg class="icon ${kind}" viewBox="0 0 16 16"><path d="${KIND_ICON[kind]}"/></svg>` +
+        `<span class="name">${esc(e.name)}</span><span class="label">${esc(e.label || "")}</span>` +
+        `${e.recent ? `<button class="forget" tabindex="-1" title="Remove from recent projects (Delete)">×</button>` : ""}<button tabindex="-1">Open</button>`;
+      const i = list.rows.length;
+      // A click selects; opening takes the button, or a double click on a file.
+      row.el.onclick = (ev) => {
+        setCursor(list, i);
+        moved = true;
+        if (ev.target.closest(".forget")) forget(row);
+        else if (ev.target.closest("button")) open(row.path);
+        else if (ev.target.closest(".twist.can")) toggle(row);
+      };
+      row.el.ondblclick = (ev) => {
+        if (ev.target.closest("button, .twist.can")) return;
+        if (row.dir) toggle(row); else open(row.path);
+      };
+      list.rows.push(row);
+      rowsEl.append(row.el);
+    };
+    const walk = (entries, prefix, depth) => {
+      for (const e of entries) {
+        const key = prefix + "\0" + e.path;
+        add(e, key, depth);
+        if (unfolded.has(key)) walk(unfolded.get(key), key, depth + 1);
+      }
+    };
+    const recent = data.dir === home ? data.recent.filter((p) => matches(p.label, q)) : [];
+    if (recent.length) {
+      section("Recent projects");
+      walk(recent.map((p) => ({ ...p, dir: true, project: true, recent: true })), "recent", 0);
+    }
+    if (q && found) {
+      const rest = found.results.filter((e) => !recent.some((p) => p.path === e.path));
+      const more = found.total > found.results.length ? ` · best ${found.results.length} of ${found.total}` : "";
+      const state = !found.done ? " · still searching…" : found.truncated ? " · too much to search it all" : "";
+      section(rest.length || !found.done ? "Found" + more + state : recent.length ? "Nothing else found" + state : "No match" + state);
+      walk(rest, "found", 0);
+    } else if (!q) {
+      const shown = data.entries.filter((e) => !e.name.startsWith("."));
+      if (recent.length || !shown.length) section(shown.length ? "Browse" : "No directories or markdown files here");
+      walk(shown, "browse", 0);
+    }
+    const kept = want ? list.rows.findIndex((r) => r.key === want) : -1;
+    list.cursor = 0;
+    setCursor(list, kept);
+    rowsEl.scrollTop = kept >= 0 ? scroll : 0;
+  }
+
+  // Searches everything below the directory. The server may still be collecting that; then the
+  // results are updated until it is done, without taking the selection from the user.
+  async function search() {
+    clearTimeout(timer);
+    abort?.abort();
+    const q = input.value.trim(), from = data;
+    if (!q) { found = null; return draw(); }
+    abort = new AbortController();
+    let next;
+    try {
+      const r = await fetch(`/api/search?dir=${encodeURIComponent(data.dir)}&q=${encodeURIComponent(q)}`, { signal: abort.signal });
+      if (!r.ok) return;
+      next = { q, ...(await r.json()) };
+    } catch (e) {
+      if (e.name !== "AbortError") toast("Search failed: " + e.message);
+      return;
+    }
+    if (data !== from || input.value.trim() !== q) return;
+    const fresh = found?.q !== q;
+    const clicking = 600 - (Date.now() - pressed); // replacing the rows would break a double click
+    if (!fresh && clicking > 0) { timer = setTimeout(search, clicking); return; }
+    if (fresh) moved = false;
+    if (JSON.stringify(next) !== JSON.stringify(found)) {
+      found = next;
+      draw(moved ? list.rows[list.cursor]?.key : undefined);
+    }
+    if (enterWaits && (list.rows.length || found.done)) {
+      enterWaits = false;
+      if (list.rows.length) open(list.rows[list.cursor].path);
+    }
+    if (!found.done) timer = setTimeout(search, 400);
+  }
+
+  async function forget(row) {
+    const r = await post("/api/forget", { path: row.path });
+    if (!r.ok) return toast("Cannot remove it: HTTP " + r.status);
+    const next = list.rows.slice(list.rows.indexOf(row) + 1).find((x) => x.recent);
+    data.recent = data.recent.filter((p) => p.path !== row.path);
+    draw(next?.key);
+  }
+
+  // Unfolds a directory in place, or folds it again.
+  async function toggle(row) {
+    if (unfolded.has(row.key)) unfolded.delete(row.key);
+    else {
+      const from = data;
+      const r = await fetch("/api/browse?dir=" + encodeURIComponent(row.path));
+      if (!r.ok) return toast(`${row.path}: ${await r.text()}`);
+      const { entries } = await r.json();
+      if (data !== from) return; // went to another directory meanwhile
+      unfolded.set(row.key, entries.filter((e) => !e.name.startsWith(".")));
+    }
+    draw(row.key);
+  }
+
+  el.querySelector(".up").onclick = () => data && browse(data.parent);
+  el.querySelector(".here").onclick = () => data && open(data.dir);
+
+  input.addEventListener("input", () => {
+    if (!data) return;
+    const v = input.value;
+    if (/^[~/].*\/$/.test(v)) return browse(v); // "/path/" and "name/" go there
+    const named = v.endsWith("/") && data.entries.find((e) => e.dir && e.name === v.slice(0, -1));
+    if (named) return browse(named.path);
+    enterWaits = false;
+    if (!/^[~/]/.test(v)) search();
+  });
+  rowsEl.addEventListener("wheel", () => { moved = true; }, { passive: true });
+  input.addEventListener("keydown", (e) => {
+    const row = list.rows[list.cursor], path = /^[~/]/.test(input.value) && input.value;
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key] || (e.ctrlKey && { j: 1, k: -1 }[e.key]);
+    if (step) { setCursor(list, list.cursor + step); moved = true; }
+    else if (e.key === "Enter" && path) browse(path);
+    else if (e.key === "Enter" && e.ctrlKey) { if (data) open(data.dir); }
+    else if (e.key === "Enter" && input.value.trim() && found?.q !== input.value.trim()) enterWaits = true; // for its results
+    else if (e.key === "Enter") { if (row) open(row.path); }
+    else if (e.key === "Delete" && row?.recent && input.selectionStart === input.value.length) forget(row);
+    else if (e.key === "Tab") { if (row?.dir) toggle(row); }
+    else if (e.key === "Backspace" && !input.value && data) browse(data.parent);
+    else if (e.key === "Escape") { input.value = ""; if (data) search(); }
+    else return;
+    e.preventDefault();
+  });
+  el.addEventListener("mousedown", (e) => { pressed = Date.now(); if (e.target !== input) e.preventDefault(); }); // keep typing possible
+
+  return {
+    onState(s) {
+      const on = !s.root;
+      if (on === el.classList.contains("open")) return;
+      el.classList.toggle("open", on);
+      if (on) { input.focus(); browse(s.pickDir); } else if (el.contains(document.activeElement)) document.activeElement.blur();
+    },
+  };
+})();
+
 const activate = (path) => post("/api/activate", { path });
 const closeTab = (path) => post("/api/close", { path });
 
@@ -526,8 +981,24 @@ document.addEventListener("click", (e) => {
   post("/api/open", { target: /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : t.split("#")[0] });
 });
 
+let leader = 0; // when Space was pressed, the prefix of "Space e"
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest("textarea")) return;
+  if (e.altKey || e.metaKey || e.target.closest("textarea, .field")) return;
+  if (e.ctrlKey) { // between tree and document, like nvim's windows
+    if (modal || (e.key !== "h" && e.key !== "l")) return;
+    e.preventDefault();
+    if (e.key === "h") tree.focus(); else document.activeElement.blur();
+    return;
+  }
+  if (["Shift", "Control"].includes(e.key)) return;
+  const led = Date.now() - leader < 1000;
+  leader = 0;
+  if (!modal && led && e.key === "e") { e.preventDefault(); return tree.toggle(); }
+  if (e.key === " " && !e.target.matches("button:focus-visible, input:focus-visible")) {
+    e.preventDefault();
+    leader = Date.now();
+    return;
+  }
   if (modal) {
     const v = modal.viewer, view = modalView;
     if (e.key === "Escape" || e.key === "q") closeModal();
@@ -540,6 +1011,7 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "k") view.scrollBy(0, -60);
     return;
   }
+  if (tree.focused && tree.key(e)) return e.preventDefault();
   const i = order.indexOf(active);
   const doc = tabs.get(active)?.docEl;
   if (e.key === "H" && i > 0) activate(order[i - 1]);
@@ -559,7 +1031,6 @@ es.onmessage = (ev) => {
   if (msg.type === "tab") upsertTab(msg.tab);
   else if (msg.type === "state") applyState(msg);
   else if (msg.type === "toast") toast(msg.text);
-  else if (msg.type === "quit") { es.close(); window.close(); }
 };
 </script>
 </body>

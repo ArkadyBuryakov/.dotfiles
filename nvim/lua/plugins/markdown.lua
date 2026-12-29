@@ -1,5 +1,9 @@
--- Markdown/PlantUML preview (local module, see lua/mdpreview): one window per nvim session,
--- a tab per previewed file, live updates while the buffer is open, file watching after.
+-- Markdown/PlantUML preview in the standalone mdpreview app (local module, see lua/mdpreview):
+-- one window per project, a tab per previewed file, live updates while the buffer is open.
+
+-- The project is where nvim was started. The module loads later, maybe after a :cd.
+vim.g.mdpreview_root = vim.g.mdpreview_root or vim.uv.cwd()
+
 return {
   {
     dir = vim.fn.stdpath("config") .. "/lua/mdpreview",

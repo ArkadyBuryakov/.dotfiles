@@ -1,22 +1,24 @@
--- Markdown/PlantUML preview: one Chromium app window per nvim session, one tab per file.
--- Attached buffers push their contents on every change; once a buffer is unloaded,
--- its tab follows the file on disk instead. Window and server die with nvim.
--- Edits made in the page (checkboxes, double-click block editing) land in the buffer, or in
--- the file when no buffer is loaded.
+-- Integration with mdpreview (bin/mdpreview, mdpreview/), the standalone markdown/PlantUML previewer.
+-- It has one window per project, which is the directory nvim was started in, and outlives nvim;
+-- all nvim sessions of a project share it. `mdpreview --attach` relays messages to it, see
+-- mdpreview/server.py for these.
+-- Attached buffers push their contents on every change; once a buffer is unloaded, or nvim exits,
+-- its tab follows the file on disk instead. Edits made in the page (checkboxes, double-click block
+-- editing) land in the buffer, or in the file when no buffer is loaded.
 local M = {}
 
-local dir = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":h")
 local DEBOUNCE_MS = 150
 
-local server, port, browser
+local root = vim.g.mdpreview_root or vim.fn.getcwd() -- set at startup, before any :cd (plugins/markdown.lua)
+local job -- the relay to the previewer
 local previewed = {} -- path -> true for every tab open in the preview window
 local attached = {} -- bufnr -> path
 local timers = {} -- bufnr -> uv timer
 local group = vim.api.nvim_create_augroup("mdpreview", { clear = true })
 
 local function send(msg)
-  if server then
-    vim.fn.chansend(server, vim.json.encode(msg) .. "\n")
+  if job then
+    vim.fn.chansend(job, vim.json.encode(msg) .. "\n")
   end
 end
 
@@ -24,33 +26,24 @@ local function buf_content(buf)
   return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
 end
 
-local function profile_dir()
-  return vim.fn.stdpath("run") .. "/mdpreview-" .. vim.fn.getpid()
-end
-
-local function open_window()
-  if browser or not port then
-    return
+-- Paths are exchanged with symlinks resolved, so a file has one tab however it was opened.
+local function real_path(path)
+  path = vim.fn.fnamemodify(path, ":p")
+  local real = vim.uv.fs_realpath(path)
+  if real then
+    return real
   end
-  browser = vim.fn.jobstart({
-    "chromium",
-    "--app=http://127.0.0.1:" .. port .. "/",
-    "--user-data-dir=" .. profile_dir(),
-    "--class=mdpreview",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-extensions",
-    "--disable-sync",
-  }, {
-    on_exit = function()
-      browser = nil
-    end,
-  })
+  local parent = vim.uv.fs_realpath(vim.fs.dirname(path)) -- a file not written yet
+  return parent and vim.fs.joinpath(parent, vim.fs.basename(path)) or path
 end
 
-local function focus_window()
-  if browser then
-    vim.fn.jobstart({ dir .. "/focus.sh", tostring(vim.fn.jobpid(browser)) })
+--- The loaded buffer of a file, if any.
+local function loaded_buf(path)
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    local name = vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) or ""
+    if name ~= "" and real_path(name) == path then
+      return buf
+    end
   end
 end
 
@@ -152,11 +145,16 @@ local function on_stdout(_, data)
   for _, line in ipairs(data) do
     local ok, msg = pcall(vim.json.decode, line)
     if ok and type(msg) == "table" then
-      if msg.port then
-        port = msg.port
-        open_window()
-      elseif msg.event == "edit" then
+      if msg.event == "edit" then
         apply_edit(msg)
+      elseif msg.event == "opened" then
+        previewed[msg.path] = true
+        -- Opened in the previewer itself: show the buffer, unless another nvim already does.
+        local buf = not msg.attached and loaded_buf(msg.path)
+        if buf then
+          attach(buf, msg.path)
+          send({ cmd = "update", path = msg.path, content = buf_content(buf) })
+        end
       elseif msg.event == "closed" then
         previewed[msg.path] = nil
         for buf, path in pairs(attached) do
@@ -175,34 +173,25 @@ local function create_global_autocmds()
   vim.api.nvim_create_autocmd("BufReadPost", {
     group = global,
     callback = function(ev)
-      local path = vim.fn.fnamemodify(ev.file, ":p")
-      if server and previewed[path] then
+      local path = job and real_path(vim.api.nvim_buf_get_name(ev.buf))
+      if path and previewed[path] then
         attach(ev.buf, path)
         send({ cmd = "update", path = path, content = buf_content(ev.buf) })
       end
     end,
   })
-  vim.api.nvim_create_autocmd("VimLeavePre", {
-    group = global,
-    callback = function()
-      M.close()
-      -- Chromium needs a moment to exit before its throwaway profile can go.
-      vim.fn.jobstart({ "sh", "-c", "sleep 3; rm -rf \"$0\"", profile_dir() }, { detach = true })
-    end,
-  })
 end
 
-local function start_server()
-  if server then
-    return
+local function start()
+  if job then
+    return true
   end
   if not M._autocmds then
     M._autocmds = true
     create_global_autocmds()
   end
   partial = ""
-  local label = "preview · " .. vim.fn.fnamemodify(vim.fn.getcwd(), ":~")
-  server = vim.fn.jobstart({ "python3", dir .. "/server.py", label }, {
+  local ok, id = pcall(vim.fn.jobstart, { "mdpreview", "--attach", root }, {
     on_stdout = on_stdout,
     on_stderr = function(_, lines)
       local text = vim.trim(table.concat(lines, "\n"))
@@ -212,27 +201,32 @@ local function start_server()
         end)
       end
     end,
-    on_exit = function()
-      server, port = nil, nil
-      previewed, attached = {}, {}
-      pcall(vim.api.nvim_clear_autocmds, { group = group })
+    on_exit = function() -- the window was closed
+      job = nil
+      for buf in pairs(attached) do
+        detach(buf)
+      end
+      previewed = {}
     end,
   })
+  if not ok or id <= 0 then
+    vim.notify("mdpreview is not in PATH (dotfiles/bin)", vim.log.levels.ERROR)
+    return false
+  end
+  job = id
+  return true
 end
 
 --- Preview a file: adds/focuses its tab and switches to the window, opening it if needed.
 --- A loaded buffer for it is previewed live; otherwise the tab follows the file on disk.
 function M.open_path(path)
-  path = vim.fn.fnamemodify(path, ":p")
-  start_server()
-  if browser then
-    focus_window()
-  else
-    open_window() -- a new window gets the focus by itself
+  path = real_path(path)
+  if not start() then
+    return
   end
   previewed[path] = true
-  local buf = vim.fn.bufnr(path)
-  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+  local buf = loaded_buf(path)
+  if buf then
     send({ cmd = "open", path = path, content = buf_content(buf) })
     attach(buf, path)
   else
@@ -249,18 +243,13 @@ function M.open()
   M.open_path(path)
 end
 
---- Close the preview window and stop the server.
+--- Close the project's preview window, also for other nvim sessions using it.
 function M.close()
-  if browser then
-    vim.fn.jobstop(browser)
-  end
-  if server then
-    vim.fn.jobstop(server)
-  end
+  send({ cmd = "quit" })
 end
 
 function M.setup()
-  vim.api.nvim_create_user_command("MdPreview", M.open, { desc = "Preview markdown/plantuml in the session window" })
+  vim.api.nvim_create_user_command("MdPreview", M.open, { desc = "Preview markdown/plantuml in the project window" })
   vim.api.nvim_create_user_command("MdPreviewClose", M.close, { desc = "Close the preview window" })
 end
 
