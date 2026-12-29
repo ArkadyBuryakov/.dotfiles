@@ -192,6 +192,9 @@ export PATH="$BUN_INSTALL/bin:$PATH"
 # Dotfiles scripts
 export PATH="$PATH:$HOME/Documents/.dotfiles/bin"
 
+# User-local binaries (e.g. make install targets)
+export PATH="$HOME/.local/bin:$PATH"
+
 # Workforest setup
 eval "$(workforest shell-init)"
 alias wfc="workforest create"
