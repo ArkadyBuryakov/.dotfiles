@@ -123,6 +123,38 @@
   #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; max-width: 80vw; padding: 8px 14px;
            background: #1f2328; color: #fff; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .2s; }
   #toast.show { opacity: .95; }
+  #toast.acts { pointer-events: auto; }
+  #toast button { margin-left: 12px; padding: 0; font: inherit; font-weight: 600; color: #80ccff; background: none; border: 0; cursor: pointer; }
+  /* Table controls. The wrapper reaches into the margin so that the pointer stays in it on the way to the row handle. */
+  .table-wrap { position: relative; margin: 0 0 8px -32px; padding-left: 32px; }
+  .markdown-body .table-wrap table { margin-bottom: 0; }
+  .markdown-body table.no-head thead { display: none; }
+  .table-wrap .handle, .table-bar { opacity: 0; transition: opacity .12s; }
+  .table-wrap:hover .handle, .table-wrap:hover .table-bar, .table-bar:focus-within { opacity: 1; }
+  .table-wrap .handle { position: absolute; padding: 0; display: grid; place-items: center;
+                        color: #57606a; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+  .table-wrap .row-handle { left: 4px; top: 8px; width: 24px; height: 24px; }
+  .table-wrap .col-handle { left: 40px; top: -16px; width: 32px; height: 16px; } /* touches the table, in the margin above it */
+  .table-wrap .handle:hover { color: #1f2328; background: #eaeef2; }
+  .handle svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+  .table-bar { display: flex; align-items: center; gap: 4px; height: 30px; font-size: 12px; line-height: 1; color: #57606a; user-select: none; }
+  .table-bar button, .table-bar label { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; font: inherit; color: inherit;
+                                        background: none; border: 0; border-radius: 6px; cursor: pointer; }
+  .table-bar button:hover, .table-bar label:hover { color: #1f2328; background: #eaeef2; }
+  .table-bar input { margin: 0; cursor: pointer; }
+  .table-bar span { margin-left: 8px; color: #818b98; }
+  .markdown-body .editing { padding: 0; }
+  .cell-editor { display: block; box-sizing: border-box; width: 100%; max-width: 520px; field-sizing: content; padding: 6px 13px; resize: none; font: inherit; font-weight: inherit;
+                 color: #1f2328; background: #fff; border: 0; outline: 2px solid #0969da; outline-offset: -2px; }
+  #table-menu { position: fixed; z-index: 15; display: none; min-width: 160px; padding: 4px; background: #fff; border: 1px solid #d0d7de; border-radius: 8px;
+                box-shadow: 0 8px 24px rgba(31,35,40,.15); }
+  #table-menu.open { display: grid; }
+  #table-menu button { display: flex; justify-content: space-between; padding: 7px 10px; font: inherit; text-align: left; color: #1f2328; background: none;
+                       border: 0; border-radius: 5px; cursor: pointer; }
+  #table-menu button:hover { background: #eaeef2; }
+  #table-menu .chosen::after { content: "✓"; color: #0969da; }
+  #table-menu .danger { color: #cf222e; }
+  #table-menu .danger:hover { background: #ffebe9; }
 </style>
 </head>
 <body>
@@ -147,6 +179,7 @@
   <div class="hint">Enter opens, Tab unfolds, Backspace goes up</div>
 </div></div>
 <div id="modal"><div class="dg-tools"></div><div class="dg-view"></div></div>
+<div id="table-menu"></div>
 <div id="toast"></div>
 <script>
 "use strict";
@@ -406,6 +439,7 @@ function render(t) {
     wrap.append(pre);
     wrap.insertAdjacentHTML("beforeend", `<button class="copy" title="Copy">${COPY_ICON}</button>`);
   });
+  mountTables(t);
   // Inline code copies on click, except inside links (those navigate).
   bodyEl.querySelectorAll(":not(pre) > code").forEach((c) => {
     if (!c.closest("a")) { c.classList.add("copyable"); c.title = "Click to copy"; }
@@ -498,11 +532,18 @@ const post = (url, body) => fetch(url, { method: "POST", body: JSON.stringify(bo
 // ---- Editing: checkboxes and block source, written back to the editor's buffer (or the file) ----
 const toastEl = document.getElementById("toast");
 let toastTimer;
-function toast(text, ms = 4000) {
+function toast(text, ms = 4000, action = null) { // action: {label, run}, a button
   toastEl.textContent = text;
+  toastEl.classList.toggle("acts", !!action);
+  if (action) {
+    const b = document.createElement("button");
+    b.textContent = action.label;
+    b.onclick = () => { toastEl.classList.remove("show", "acts"); action.run(); };
+    toastEl.append(b);
+  }
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show", "acts"), ms);
 }
 
 // Replace source lines `old` at `start` with `neu`. Renders the result right away; the server
@@ -514,7 +555,8 @@ function commit(t, start, old, neu) {
       lines.splice(start, old.length, ...neu);
       t.data = { ...t.data, content: lines.join("\n") };
     }
-    post("/api/edit", { path: t.data.path, start, old, new: neu }).then(
+    // One at a time: an edit may build on the one before it.
+    t.saving = (t.saving || Promise.resolve()).then(() => post("/api/edit", { path: t.data.path, start, old, new: neu })).then(
       (r) => r.ok || Promise.reject(new Error(r.status === 404 ? "preview server is outdated, reopen the window" : "HTTP " + r.status)),
     ).catch((e) => {
       toast("Edit not saved: " + e.message);
@@ -537,12 +579,14 @@ docsEl.addEventListener("change", (e) => {
 
 // Double-click a block to edit its markdown source in place.
 docsEl.addEventListener("dblclick", (e) => {
-  if (e.target.closest(".dg-tools, .md-editor, .copy, input, a")) return;
+  if (e.target.closest(".dg-tools, .md-editor, .copy, .cell-editor, .handle, .table-bar, input, a")) return;
   const el = e.target.closest("[data-line]");
   const t = tabs.get(active);
   if (!el || !t || t.editing || t.data.kind !== "markdown") return;
   window.getSelection().removeAllRanges();
-  openEditor(t, el);
+  const cell = el.tagName === "TABLE" && e.target.closest("td, th");
+  if (cell) openCell(t, +el.dataset.line, cell.tagName === "TH" ? 0 : cell.parentElement.sectionRowIndex + 1, cell.cellIndex);
+  else openEditor(t, el);
 });
 
 function openEditor(t, el) {
@@ -588,6 +632,284 @@ function openEditor(t, el) {
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
 }
+
+// ---- Tables: cells, rows and the header are edited one by one ----
+// A table in the source: header line, delimiter line, rows. Each line may have a prefix (indentation,
+// "> ", and on the first line the list marker of an item that starts with a table).
+// A table that is aligned in the source stays so; in others only the lines that change are touched.
+const cellWidth = (s) => [...s.normalize("NFC")].reduce((n, c) =>
+  n + (/[\p{Mn}\u200d\ufe0f]/u.test(c) ? 0 : /[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]/u.test(c) ? 2 : 1), 0);
+
+function parseTable(lines, { quoted, item }) {
+  const split = (line, first) => {
+    const prefix = (first && item ? /^\s*(?:>\s?|(?:[-*+]|\d+[.)])\s+)*/ : quoted ? /^\s*(?:>\s?)*\s*/ : /^\s*/).exec(line)[0];
+    const raw = line.slice(prefix.length).trim();
+    const cells = raw.split(/(?<!\\)\|/);
+    if (cells[0] === "") cells.shift();
+    if (cells.length && cells.at(-1) === "") cells.pop();
+    return { prefix, raw, cells: cells.map((c) => c.trim()) };
+  };
+  const [head, delim, ...rows] = lines.map((l, i) => split(l, i === 0));
+  if (!delim || !delim.cells.every((c) => /^:?-+:?$/.test(c)) || delim.cells.length !== head.cells.length) return null;
+  const width = cellWidth(head.raw);
+  const aligned = [head, ...rows].every((r) => /^\|\s.*\s\|$/.test(r.raw) && cellWidth(r.raw) === width) && cellWidth(delim.raw) === width;
+  delim.gap = /^\|\s/.test(delim.raw) ? " " : ""; // "| --- |" or "|-----|"
+  return { head, delim, rows, aligned };
+}
+
+function printTable({ head, delim, rows, aligned }) {
+  const all = [head, ...rows], cols = delim.cells.length;
+  if (!aligned) {
+    const line = (r) => r.prefix + (r.raw ?? "| " + r.cells.join(" | ") + " |");
+    return [head, delim, ...rows].map(line);
+  }
+  const widths = Array.from({ length: Math.max(cols, ...all.map((r) => r.cells.length)) },
+    (_, i) => Math.max(3, ...all.map((r) => cellWidth(r.cells[i] || ""))));
+  const pad = (s, i) => {
+    const space = widths[i] - cellWidth(s), mark = delim.cells[i] || "";
+    const left = !mark.endsWith(":") ? 0 : mark.startsWith(":") ? Math.floor(space / 2) : space;
+    return " ".repeat(left) + s + " ".repeat(space - left);
+  };
+  const line = (r) => r.prefix + "| " + Array.from({ length: Math.max(cols, r.cells.length) }, (_, i) => pad(r.cells[i] || "", i)).join(" | ") + " |";
+  const gap = delim.gap;
+  const dashes = delim.cells.map((c, i) => {
+    const l = c.startsWith(":") ? ":" : "", r = c.endsWith(":") ? ":" : "";
+    return gap + l + "-".repeat(widths[i] + (gap ? 0 : 2) - l.length - r.length) + r + gap;
+  });
+  return [line(head), delim.prefix + "|" + dashes.join("|") + "|", ...rows.map(line)];
+}
+
+const tableEl = (t, start) => t.bodyEl.querySelector(`table[data-line="${start}"]`);
+const tableRow = (table, r) => (r === 0 ? table.tHead?.rows[0] : table.tBodies[0]?.rows[r - 1]); // 0 is the header
+
+// The table as it is in the source now, or null when it can't be edited this way.
+function readTable(t, start) {
+  const table = tableEl(t, start);
+  if (!table) return null;
+  const old = t.data.content.split("\n").slice(start, +table.dataset.end);
+  const model = parseTable(old, { quoted: !!table.closest("blockquote"), item: !!table.closest("li") });
+  return model && model.rows.length === (table.tBodies[0]?.rows.length || 0) ? { ...model, start, old } : null;
+}
+
+// Lets `change` modify the table and saves it. Returns whether that was possible.
+function changeTable(t, start, change) {
+  const model = readTable(t, start);
+  if (!model) { toast("This table can only be edited as source"); return false; }
+  change(model);
+  const neu = printTable(model);
+  commit(t, start, model.old, neu);
+  return { old: model.old, neu };
+}
+
+const setCells = (row, cells) => { row.cells = cells; delete row.raw; };
+const blankRow = (m) => ({ prefix: (m.rows[0] || m.delim).prefix, cells: m.delim.cells.map(() => "") });
+
+// Applies `change` to the cells of every line. Short rows are filled up first, so that columns line up.
+function changeColumns(m, change) {
+  const cols = m.delim.cells.length;
+  for (const row of [m.head, m.delim, ...m.rows]) {
+    const cells = [...row.cells];
+    while (cells.length < cols) cells.push("");
+    change(cells, row);
+    setCells(row, cells);
+  }
+}
+
+const tableActions = {
+  // Inserts an empty row before body row `r` (1-based; one past the end appends) and starts editing it.
+  insert(t, start, r) {
+    if (changeTable(t, start, (m) => m.rows.splice(r - 1, 0, blankRow(m)))) openCell(t, start, r, 0);
+  },
+  remove(t, start, r) {
+    const done = changeTable(t, start, (m) => m.rows.splice(r - 1, 1));
+    if (done) toast("Row deleted", 8000, { label: "Undo", run: () => commit(t, start, done.neu, done.old) });
+  },
+  // Inserts an empty column before column `c` (one past the last appends) and starts editing it at the top.
+  insertColumn(t, start, c) {
+    const done = changeTable(t, start, (m) => changeColumns(m, (cells, row) => cells.splice(c, 0, row === m.delim ? "---" : "")));
+    if (done) openCell(t, start, tableEl(t, start).classList.contains("no-head") ? 1 : 0, c);
+  },
+  removeColumn(t, start, c) {
+    const done = changeTable(t, start, (m) => changeColumns(m, (cells) => cells.splice(c, 1)));
+    if (done) toast("Column deleted", 8000, { label: "Undo", run: () => commit(t, start, done.neu, done.old) });
+  },
+  // `mark` is the column's cell in the delimiter line.
+  align(t, start, c, mark) {
+    changeTable(t, start, (m) => setCells(m.delim, m.delim.cells.map((d, i) => (i === c ? mark : d))));
+  },
+  // Markdown tables must have a header line. "No header" is an empty one, which the preview hides;
+  // its text moves to the first row, and back.
+  header(t, start) {
+    const m = readTable(t, start);
+    if (m && m.head.cells.every((c) => !c) && !m.rows.length) return toast("There is no row to make the header");
+    changeTable(t, start, (m) => {
+      const cols = m.delim.cells.length;
+      if (m.head.cells.some((c) => c)) {
+        m.rows.unshift({ ...blankRow(m), cells: m.head.cells });
+        setCells(m.head, Array(cols).fill(""));
+      } else {
+        const cells = m.rows.shift().cells;
+        setCells(m.head, Array.from({ length: cols }, (_, i) => cells[i] || ""));
+      }
+    });
+  },
+  source(t, start) {
+    const table = tableEl(t, start);
+    if (table) openEditor(t, table);
+  },
+};
+
+// Edits one cell in place. `r` is 0 for the header, `c` the column.
+function openCell(t, start, r, c) {
+  const table = tableEl(t, start), model = readTable(t, start);
+  const cell = table && tableRow(table, r)?.cells[c];
+  if (!cell) return;
+  if (!model) return openEditor(t, table);
+  const text = ((r ? model.rows[r - 1] : model.head).cells[c] || "").replace(/\\\|/g, "|");
+  const ta = document.createElement("textarea");
+  ta.className = "cell-editor";
+  ta.rows = 1;
+  ta.spellcheck = false;
+  ta.value = text;
+  ta.style.minWidth = Math.max(90, cell.clientWidth) + "px";
+  cell.classList.add("editing");
+  cell.replaceChildren(ta);
+  t.editing = true;
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    t.editing = false;
+    t.finishCell = null;
+    const value = ta.value.replace(/\s*\n\s*/g, " ").trim();
+    if (!save || value === text) return render(t);
+    // Against the table as it was when the cell was opened: if it has changed since, the edit is refused.
+    const row = r ? model.rows[r - 1] : model.head;
+    const cells = [...row.cells];
+    while (cells.length <= c) cells.push("");
+    cells[c] = value.replace(/\|/g, "\\|");
+    setCells(row, cells);
+    commit(t, start, model.old, printTable(model));
+  };
+  t.finishCell = finish;
+  ta.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") finish(false);
+    else if (e.key === "Enter" || (e.key === "s" && (e.ctrlKey || e.metaKey))) finish(true);
+    else if (e.key === "Tab") {
+      finish(true);
+      const cols = model.delim.cells.length, first = table.classList.contains("no-head") ? 1 : 0;
+      let [nr, nc] = e.shiftKey ? [r, c - 1] : [r, c + 1];
+      if (nc >= cols) [nr, nc] = [r + 1, 0];
+      if (nc < 0) [nr, nc] = [r - 1, cols - 1];
+      if (nr > model.rows.length) tableActions.insert(t, start, nr);
+      else if (nr >= first) openCell(t, start, nr, nc);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
+  ta.addEventListener("blur", () => finish(true));
+  ta.focus();
+  ta.select();
+  cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+// Adds the controls around every table that comes from table syntax: handles beside the row and above
+// the column under the pointer, and a bar below.
+function mountTables(t) {
+  closeTableMenu();
+  t.bodyEl.querySelectorAll("table[data-line]").forEach((table) => {
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    table.before(wrap);
+    wrap.append(table);
+    const blank = [...table.querySelectorAll("th")].every((th) => !th.textContent.trim() && !th.querySelector("img"));
+    if (blank && table.tBodies[0]?.rows.length) table.classList.add("no-head");
+    wrap.insertAdjacentHTML("beforeend",
+      `<button class="handle row-handle" title="Row actions"><svg viewBox="0 0 16 16"><path d="M8 3.5v0M8 8v0M8 12.5v0"/></svg></button>` +
+      `<button class="handle col-handle" title="Column actions"><svg viewBox="0 0 16 16"><path d="M3.5 8h0M8 8h0M12.5 8h0"/></svg></button>` +
+      `<div class="table-bar"><button data-table="append">+ Add row</button>` +
+      `<label><input type="checkbox" data-table="header"${blank ? "" : " checked"}> Header row</label>` +
+      `<button data-table="source">Edit source</button><span>Double-click a cell to edit it</span></div>`);
+  });
+}
+
+docsEl.addEventListener("mouseover", (e) => {
+  const cell = e.target.closest(".table-wrap table[data-line] :is(td, th)");
+  if (!cell) return;
+  const wrap = cell.closest(".table-wrap"), box = cell.getBoundingClientRect(), around = wrap.getBoundingClientRect();
+  const rowHandle = wrap.querySelector(".row-handle"), colHandle = wrap.querySelector(".col-handle");
+  rowHandle.style.top = box.top - around.top + (box.height - 24) / 2 + "px";
+  rowHandle.dataset.row = cell.tagName === "TH" ? 0 : cell.parentElement.sectionRowIndex + 1;
+  // A wide table scrolls: stay above the part of the column that is on screen.
+  const left = Math.max(box.left, around.left + 32), right = Math.min(box.right, around.right);
+  colHandle.style.left = (left + right) / 2 - around.left - 16 + "px";
+  colHandle.dataset.col = cell.cellIndex;
+});
+
+// The controls must not take the focus: that would save an open cell and replace them before the click.
+docsEl.addEventListener("mousedown", (e) => { if (e.target.closest(".handle, .table-bar")) e.preventDefault(); });
+docsEl.addEventListener("click", (e) => {
+  const control = e.target.closest(".handle, [data-table]"), t = tabs.get(active);
+  if (!control || !t) return;
+  const start = +control.closest(".table-wrap").querySelector("table").dataset.line;
+  if (control.dataset.table === "header") e.preventDefault(); // drawn anew from the source
+  const at = control.getBoundingClientRect();
+  t.finishCell?.(true);
+  if (control.matches(".row-handle")) return openTableMenu(rowMenu(t, start, +control.dataset.row), at);
+  if (control.matches(".col-handle")) return openTableMenu(columnMenu(t, start, +control.dataset.col), at);
+  if (control.dataset.table === "append") {
+    const m = readTable(t, start);
+    return tableActions.insert(t, start, (m ? m.rows.length : 0) + 1);
+  }
+  tableActions[control.dataset.table](t, start);
+});
+
+// Menu entries are [label, action, class?].
+function rowMenu(t, start, r) {
+  const below = ["Insert row below", () => tableActions.insert(t, start, r + 1)];
+  const header = (label) => [label, () => tableActions.header(t, start)];
+  if (r === 0) return [below, header("Turn header off")];
+  const first = r === 1 && tableEl(t, start)?.classList.contains("no-head");
+  return [
+    ["Insert row above", () => tableActions.insert(t, start, r)], below,
+    ...(first ? [header("Turn into header")] : []),
+    ["Delete row", () => tableActions.remove(t, start, r), "danger"],
+  ];
+}
+
+function columnMenu(t, start, c) {
+  const marks = readTable(t, start)?.delim.cells || [];
+  const now = (marks[c] || "").replace(/-+/, "-");
+  const align = (label, mark, kind) => // choosing the current one again clears it
+    [label, () => tableActions.align(t, start, c, now === kind ? "---" : mark), now === kind ? "chosen" : ""];
+  return [
+    ["Insert column left", () => tableActions.insertColumn(t, start, c)],
+    ["Insert column right", () => tableActions.insertColumn(t, start, c + 1)],
+    align("Align left", ":--", ":-"), align("Align center", ":-:", ":-:"), align("Align right", "--:", "-:"),
+    ...(marks.length > 1 ? [["Delete column", () => tableActions.removeColumn(t, start, c), "danger"]] : []),
+  ];
+}
+
+const tableMenu = document.getElementById("table-menu");
+function closeTableMenu() { tableMenu.classList.remove("open"); }
+function openTableMenu(items, at) {
+  tableMenu.replaceChildren(...items.map(([label, run, cls]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.onclick = () => { closeTableMenu(); run(); };
+    return b;
+  }));
+  tableMenu.classList.add("open");
+  tableMenu.style.left = Math.min(at.left, innerWidth - tableMenu.offsetWidth - 8) + "px";
+  tableMenu.style.top = Math.min(at.bottom + 4, innerHeight - tableMenu.offsetHeight - 8) + "px";
+}
+document.addEventListener("mousedown", (e) => { if (!tableMenu.contains(e.target)) closeTableMenu(); });
+document.addEventListener("scroll", closeTableMenu, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && tableMenu.classList.contains("open")) { closeTableMenu(); e.stopImmediatePropagation(); }
+});
 
 // ---- Lists shared by the file tree and the picker ----
 // Rows are {el, ...}; the cursor is an index into them.
