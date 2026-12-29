@@ -1111,7 +1111,7 @@ const picker = (() => {
     file: "M4 2h5l3.5 3.5V14H4zM9 2v3.5h3.5M6 8.5h4M6 11h4",
   };
   const unfolded = new Map(); // row key -> entries of that directory
-  let data = null, home = null; // home: the directory it started in, where recent projects are listed
+  let data = null, home = null; // home: the directory it started in, where recent projects and files are listed
   let found = null, timer, abort; // search results, for the query found.q
   let moved = false; // the user chose a row or scrolled since these came
   let enterWaits = false, pressed = 0;
@@ -1128,8 +1128,8 @@ const picker = (() => {
     fetch(`/api/search?dir=${encodeURIComponent(data.dir)}`); // starts collecting what a search will need
   }
 
-  async function open(path) {
-    const r = await post("/api/pick", { path });
+  async function open(path, root) { // root: the project of a recent file; else it is worked out
+    const r = await post("/api/pick", { path, root });
     if (!r.ok) toast(`Cannot open ${path}: ${await r.text()}`);
   }
 
@@ -1150,19 +1150,19 @@ const picker = (() => {
       row.el.innerHTML = `<span class="twist${e.dir ? " can" : ""}${unfolded.has(key) ? " on" : ""}">${e.dir ? `<svg viewBox="0 0 12 12"><path d="M4 2l4 4-4 4"/></svg>` : ""}</span>` +
         `<svg class="icon ${kind}" viewBox="0 0 16 16"><path d="${KIND_ICON[kind]}"/></svg>` +
         `<span class="name">${esc(e.name)}</span><span class="label">${esc(e.label || "")}</span>` +
-        `${e.recent ? `<button class="forget" tabindex="-1" title="Remove from recent projects (Delete)">×</button>` : ""}<button tabindex="-1">Open</button>`;
+        `${e.recent ? `<button class="forget" tabindex="-1" title="Remove from this list (Delete)">×</button>` : ""}<button tabindex="-1">Open</button>`;
       const i = list.rows.length;
       // A click selects; opening takes the button, or a double click on a file.
       row.el.onclick = (ev) => {
         setCursor(list, i);
         moved = true;
         if (ev.target.closest(".forget")) forget(row);
-        else if (ev.target.closest("button")) open(row.path);
+        else if (ev.target.closest("button")) open(row.path, row.root);
         else if (ev.target.closest(".twist.can")) toggle(row);
       };
       row.el.ondblclick = (ev) => {
         if (ev.target.closest("button, .twist.can")) return;
-        if (row.dir) toggle(row); else open(row.path);
+        if (row.dir) toggle(row); else open(row.path, row.root);
       };
       list.rows.push(row);
       rowsEl.append(row.el);
@@ -1174,10 +1174,12 @@ const picker = (() => {
         if (unfolded.has(key)) walk(unfolded.get(key), key, depth + 1);
       }
     };
-    const recent = data.dir === home ? data.recent.filter((p) => matches(p.label, q)) : [];
+    // Files match like in the search: a word must be in the name.
+    const recent = data.dir !== home ? [] : data.recent.filter((r) => (r.dir ? matches(r.label, q)
+      : matches(r.label + "/" + r.name, q) && q.split(/\s+/).some((w) => matches(r.name, w))));
     if (recent.length) {
-      section("Recent projects");
-      walk(recent.map((p) => ({ ...p, dir: true, project: true, recent: true })), "recent", 0);
+      section("Recent");
+      walk(recent.map((p) => ({ ...p, recent: true })), "recent", 0);
     }
     if (q && found) {
       const rest = found.results.filter((e) => !recent.some((p) => p.path === e.path));
@@ -1224,7 +1226,7 @@ const picker = (() => {
     }
     if (enterWaits && (list.rows.length || found.done)) {
       enterWaits = false;
-      if (list.rows.length) open(list.rows[list.cursor].path);
+      if (list.rows.length) open(list.rows[list.cursor].path, list.rows[list.cursor].root);
     }
     if (!found.done) timer = setTimeout(search, 400);
   }
@@ -1271,7 +1273,7 @@ const picker = (() => {
     else if (e.key === "Enter" && path) browse(path);
     else if (e.key === "Enter" && e.ctrlKey) { if (data) open(data.dir); }
     else if (e.key === "Enter" && input.value.trim() && found?.q !== input.value.trim()) enterWaits = true; // for its results
-    else if (e.key === "Enter") { if (row) open(row.path); }
+    else if (e.key === "Enter") { if (row) open(row.path, row.root); }
     else if (e.key === "Delete" && row?.recent && input.selectionStart === input.value.length) forget(row);
     else if (e.key === "Tab") { if (row?.dir) toggle(row); }
     else if (e.key === "Backspace" && !input.value && data) browse(data.parent);

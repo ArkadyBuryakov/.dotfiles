@@ -49,7 +49,7 @@ VENDOR = {
     "github-markdown-light.css": "https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-light.css",
 }
 RECENT = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "mdpreview", "recent.json")
-RECENT_MAX = 15
+RECENT_PROJECTS, RECENT_FILES = 15, 10  # how many are kept
 MD_EXT = (".md", ".markdown")
 PUML_EXT = (".puml", ".plantuml", ".pu", ".iuml", ".wsd")
 POLL_SECONDS = 0.5
@@ -153,6 +153,7 @@ def open_tab(path, content=None, owner=None):
         active = path
         broadcast(state_msg())
         emit({"event": "opened", "path": path, "attached": tabs[path]["owner"] is not None})
+    remember(path, root)
 
 
 def detach(path):
@@ -288,31 +289,46 @@ def claim_project(path):
 
 
 def recent():
+    """What was opened last, newest first: {"path", "root"}, root being the project a file was opened in, None for projects.
+
+    In the file projects are plain strings and files are objects."""
     try:
         with open(RECENT, encoding="utf-8") as f:
-            return [p for p in json.load(f) if isinstance(p, str) and os.path.isdir(p)]
-    except (OSError, ValueError, TypeError):
+            items = json.load(f)
+    except (OSError, ValueError):
         return []
+    found = []
+    for item in items if isinstance(items, list) else []:
+        path, project = (item.get("path"), item.get("root")) if isinstance(item, dict) else (item, None)
+        if isinstance(path, str) and (os.path.isfile(path) if isinstance(project, str) else os.path.isdir(path)):
+            found.append({"path": path, "root": project})
+    return found
 
 
-def remember(path):
-    save_recent([path, *(p for p in recent() if p != path)][:RECENT_MAX])
-
-
-def save_recent(paths):
+def save_recent(items):
+    kept, left = [], {True: RECENT_FILES, False: RECENT_PROJECTS}  # limited apart, or files would push out the projects
+    for item in items:
+        is_file = item["root"] is not None
+        if left[is_file]:
+            left[is_file] -= 1
+            kept.append(item if is_file else item["path"])
     try:
         os.makedirs(os.path.dirname(RECENT), exist_ok=True)
         part = f"{RECENT}.{os.getpid()}"
         with open(part, "w", encoding="utf-8") as f:
-            json.dump(paths, f, indent=1)
+            json.dump(kept, f, indent=1)
         os.replace(part, RECENT)
     except OSError as e:
         print(f"mdpreview: {e}", file=sys.stderr, flush=True)
 
 
-def pick(target):
+def remember(path, project=None):
+    save_recent([{"path": path, "root": project}, *(r for r in recent() if r["path"] != path)])
+
+
+def pick(target, project=None):
     """The user picked a file or project: take it on in this window, or go to the window that has it."""
-    path, file = resolve(target)
+    path, file = resolve(target, project if project and os.path.isdir(project) else None)
     with lock:
         if root:
             return
@@ -345,7 +361,8 @@ def browse(path):
     for entries in dirs, files:
         entries.sort(key=lambda e: (e["name"].startswith("."), e["name"].lower()))
     return {"dir": path, "label": tilde(path), "parent": os.path.dirname(path), "entries": dirs + files,
-            "recent": [{"name": os.path.basename(p) or p, "label": tilde(p), "path": p} for p in recent()]}
+            "recent": [{"name": os.path.basename(r["path"]) or r["path"], "label": tilde(os.path.dirname(r["path"]) if r["root"] else r["path"]),
+                        "dir": not r["root"], "project": not r["root"], **r} for r in recent()]}
 
 
 class Index:
@@ -665,9 +682,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/pick":
             if not os.path.exists(msg.get("path", "")):
                 return self.reply(400, b"it no longer exists")
-            pick(msg["path"])
+            pick(msg["path"], msg.get("root"))
         elif path == "/api/forget":
-            save_recent([p for p in recent() if p != msg.get("path")])
+            save_recent([r for r in recent() if r["path"] != msg.get("path")])
         else:
             return self.reply(404)
         self.reply(204)
