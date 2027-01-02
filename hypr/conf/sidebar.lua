@@ -151,6 +151,16 @@ local function ask(...)
 	hl.dispatch(hl.dsp.event("sidebar " .. table.concat({ ... }, " ")))
 end
 
+--- Take a window out of its group. Hyprland floats, moves and resizes a group
+--- as a whole: docking or stashing one window of it would take the rest along,
+--- into the stash where nothing brings them back from.
+---@param window HL.Window
+local function ungroup(window)
+	if window.group and window.group.size > 1 then
+		window.group:remove(window)
+	end
+end
+
 --- Dock a window: fit it into the strip of a monitor.
 ---@param address string
 ---@param monitor string
@@ -166,6 +176,7 @@ function M.show(address, monitor, side, strip, top, border, focus, warp)
 	if not w or not m then
 		return
 	end
+	ungroup(w)
 	if w.fullscreen ~= 0 then
 		local mode = w.fullscreen == 1 and "maximized" or "fullscreen"
 		hl.dispatch(hl.dsp.window.fullscreen({ action = "unset", mode = mode, window = w }))
@@ -220,6 +231,7 @@ function M.stash(address)
 	if not w or (w.workspace and w.workspace.name == STASH) then
 		return
 	end
+	ungroup(w)
 	placed[w.address] = nil
 	hl.dispatch(hl.dsp.window.tag({ tag = "-" .. TAG, window = w }))
 	-- Pinned on a monitor that went away: unpinned once off it (see show)
@@ -588,6 +600,16 @@ local AUTODOCK = { ["claude-code"] = true, jaeger = true }
 -- ... and windows of these classes with these titles (the notification
 -- center of the bar's Quickshell: quickshell/NotificationCenter.qml)
 local AUTODOCK_TITLES = { ["org.quickshell"] = { Notifications = true } }
+
+-- They would open into the focused group, and flash there before being docked
+for class in pairs(AUTODOCK) do
+	hl.window_rule({ match = { class = "^(" .. class .. ")$" }, group = "barred" })
+end
+for class, titles in pairs(AUTODOCK_TITLES) do
+	for title in pairs(titles) do
+		hl.window_rule({ match = { class = "^(" .. class .. ")$", title = "^(" .. title .. ")$" }, group = "barred" })
+	end
+end
 
 local function autodocks(window)
 	local titles = AUTODOCK_TITLES[window.initial_class]
